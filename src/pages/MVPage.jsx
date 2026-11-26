@@ -1658,6 +1658,7 @@ function MVPage({ engine = 'muse', engineName = 'Muse AI' }) {
         autoCount={autoCount}
         engineName={displayName}
         onClose={() => setShowCreativePanel(false)}
+        onRequestStop={handleAutoClick}
       />
     </div>
   );

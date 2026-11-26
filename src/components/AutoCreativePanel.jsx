@@ -103,9 +103,14 @@ export default function AutoCreativePanel({
   autoCount = 0,
   engineName = 'AI',
   onClose,
+  onRequestStop,
 }) {
   const scrollRef = useRef(null);
+  const panelRef = useRef(null);
+  const stopDialogRef = useRef(null);
+  const keepBtnRef = useRef(null);
   const prevThoughtsLenRef = useRef(thoughts.length);
+  const [confirmingStop, setConfirmingStop] = useState(false);
   const [copiedIdx, setCopiedIdx] = useState(-1);
   const [selectedStrategyId, setSelectedStrategyId] = useState(() => {
     try { return getAutoConfig()?.selectedStrategyId || null; } catch { return null; }
@@ -152,6 +157,58 @@ export default function AutoCreativePanel({
     }
   }, [thoughts.length]);
 
+  // Interaction lock: while AUTO is running the dimmed background must be
+  // truly inert — blur any focused background input and keep focus from
+  // landing anywhere outside this panel, so typing cannot edit fields that
+  // the AUTO pipeline may be reading from.
+  useEffect(() => {
+    if (!autoRunning) return;
+    // Release keyboard focus from any background input the user had active
+    if (document.activeElement && panelRef.current && !panelRef.current.contains(document.activeElement)) {
+      try { document.activeElement.blur(); } catch { /* ignore */ }
+    }
+    // Guard: if focus lands outside the panel (or the stop-confirm dialog)
+    // while AUTO runs, kick it out — the dimmed main UI must stay inert.
+    const onFocusIn = (e) => {
+      if (
+        panelRef.current && e.target instanceof Node
+        && !panelRef.current.contains(e.target)
+        && !(stopDialogRef.current && stopDialogRef.current.contains(e.target))
+      ) {
+        try { e.target.blur(); } catch { /* ignore */ }
+      }
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [autoRunning]);
+
+  // Auto-dismiss the stop-confirm dialog when AUTO stops via another path
+  // (panel stop button, floating AUTO button, or natural completion).
+  useEffect(() => {
+    if (!autoRunning) setConfirmingStop(false);
+  }, [autoRunning]);
+
+  // Esc closes the stop-confirm dialog first (before any other Esc behavior)
+  useEffect(() => {
+    if (!confirmingStop) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setConfirmingStop(false);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [confirmingStop]);
+
+  // Dialog keyboard support: autofocus the SAFE option (keep running);
+  // Tab / Shift+Tab cycles the two buttons (native order), Enter activates
+  // the focused button, Esc cancels (handler above). Default focus on the
+  // safe choice means a blind Enter never stops AUTO by accident.
+  useEffect(() => {
+    if (confirmingStop) keepBtnRef.current?.focus();
+  }, [confirmingStop]);
+
   // Fire PWA notification when a new AUTO song thought arrives
   useEffect(() => {
     const prevLen = prevThoughtsLenRef.current;
@@ -174,16 +231,17 @@ export default function AutoCreativePanel({
 
   return (
     <>
-      {/* AUTO 焦点压暗层：AUTO 运行时压暗背景主界面，让创作思维面板和
-          AUTO 进度卡成为视觉焦点。不拦截点击（pointer-events-none），
-          纯视觉聚焦，淡入淡出过渡。 */}
+      {/* AUTO 焦点压暗层：AUTO 运行时压暗背景主界面，并【拦截交互】——
+          鼠标点击/聚焦都无法穿透到背景表单，避免运行中误编辑影响自动生成。
+          点击暗区弹出确认框，可选择停止 AUTO；停止后淡出期间恢复穿透。 */}
       <div
         aria-hidden="true"
-        className={`fixed inset-0 z-[45] bg-black/55 backdrop-blur-[2px] pointer-events-none transition-opacity duration-500 ${
-          autoRunning ? 'opacity-100' : 'opacity-0'
+        onClick={() => { if (autoRunning && onRequestStop) setConfirmingStop(true); }}
+        className={`fixed inset-0 z-[45] bg-black/55 backdrop-blur-[2px] transition-opacity duration-500 ${
+          autoRunning ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       />
-      <div className={`fixed left-6 top-20 bottom-24 w-[420px] max-w-[calc(100vw-3rem)] z-[46] flex flex-col bg-[#0a0a14]/95 backdrop-blur-md border ${theme.border} rounded-2xl shadow-2xl ${theme.shadow} overflow-hidden`}>
+      <div ref={panelRef} className={`fixed left-6 top-20 bottom-24 w-[420px] max-w-[calc(100vw-3rem)] z-[46] flex flex-col bg-[#0a0a14]/95 backdrop-blur-md border ${theme.border} rounded-2xl shadow-2xl ${theme.shadow} overflow-hidden`}>
       {/* Header */}
       <div className={`flex items-center justify-between px-4 py-3 border-b ${theme.border} bg-gradient-to-r ${theme.bgHeader}`}>
         <div className="flex items-center gap-2">
@@ -331,6 +389,53 @@ export default function AutoCreativePanel({
         </div>
       )}
       </div>
+
+      {/* 点击暗区 → 确认停止 AUTO 对话框 */}
+      {confirmingStop && autoRunning && (
+        <div
+          className="fixed inset-0 z-[47] flex items-center justify-center p-4 bg-black/40"
+          onClick={(e) => { if (e.target instanceof Node && e.currentTarget === e.target) setConfirmingStop(false); }}
+        >
+          <div
+            ref={stopDialogRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={t('auto.stop_confirm_title')}
+            className="w-[320px] max-w-full rounded-2xl bg-[#12121c]/95 backdrop-blur-md border border-white/10 shadow-2xl p-5 space-y-4 animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-rose-500 flex items-center justify-center shadow-lg shadow-rose-500/30">
+                <X className="w-4 h-4 text-white" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-white">{t('auto.stop_confirm_title')}</div>
+                <div className="text-[10px] text-gray-400">{t('auto.stop_confirm_desc')}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                ref={keepBtnRef}
+                onClick={() => setConfirmingStop(false)}
+                className="flex-1 px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10 transition-colors"
+              >
+                {t('auto.stop_confirm_keep')}
+              </button>
+              <button
+                onClick={() => { setConfirmingStop(false); onRequestStop?.(); }}
+                className="flex-1 px-3 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-orange-500 via-red-500 to-rose-500 hover:from-orange-400 hover:via-red-400 hover:to-rose-400 transition-all shadow-lg shadow-rose-500/30 active:scale-[0.98]"
+              >
+                {t('auto.stop_confirm_yes')}
+              </button>
+            </div>
+            <div className="flex items-center justify-center gap-3 text-[10px] text-gray-500">
+              <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Esc</kbd> {t('auto.stop_confirm_keep')}</span>
+              <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Tab</kbd> {t('auto.stop_confirm_hint_tab')}</span>
+              <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Enter</kbd> {t('auto.stop_confirm_hint_enter')}</span>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -67,6 +67,34 @@ const VOICE_PRESETS = {
 };
 
 /**
+ * Translate raw Python edge-tts stderr into a short, user-facing message.
+ * Full traceback is kept in server logs only — never shipped to the UI.
+ * @param {string} stderr - Raw stderr from the Python helper
+ * @returns {string} Friendly error message
+ */
+function friendlyTtsError(stderr) {
+  const raw = String(stderr || '');
+  // Extract the final exception line (e.g. "aiohttp...WSServerHandshakeError: 403, ...")
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  const lastErr = lines[lines.length - 1] || raw;
+
+  if (/403|WSServerHandshakeError|Invalid response status/i.test(lastErr)) {
+    return 'TTS voice service rejected the request (403) — edge-tts library is outdated. Fix: python -m pip install --upgrade edge-tts';
+  }
+  if (/timeout|timed?\s?out/i.test(lastErr)) {
+    return 'TTS network timeout — check network/proxy connectivity and retry';
+  }
+  if (/No module named|ModuleNotFoundError/i.test(lastErr)) {
+    return 'edge-tts Python package missing — install with: python -m pip install edge-tts';
+  }
+  if (/connect|certificate|ssl|Handshake/i.test(lastErr)) {
+    return 'TTS network/SSL connection failed — check network or proxy settings';
+  }
+  // Unknown error: surface a trimmed cause without the full traceback
+  return `TTS generation failed: ${lastErr.slice(0, 160)}`;
+}
+
+/**
  * Generate vocals using Edge TTS via Python subprocess
  * Completely free, no API key needed.
  * Uses a helper script to avoid Windows CLI encoding issues with Chinese text.
@@ -95,7 +123,7 @@ async function generateVocalsWithEdgeTTS(text, voice, rate = '+0%', pitch = '+0H
     proc.on('close', async (code) => {
       if (code !== 0) {
         logger.error(`Edge TTS failed (code ${code}): ${stderr}`);
-        reject(new Error(`Edge TTS failed: ${stderr.slice(0, 300)}`));
+        reject(new Error(friendlyTtsError(stderr)));
         return;
       }
       try {

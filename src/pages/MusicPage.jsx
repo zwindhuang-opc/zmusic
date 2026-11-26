@@ -10,6 +10,8 @@ import SunoService from '../services/suno.service.js';
 import FreeMusicService from '../services/freemusic.service.js';
 import MuseService from '../services/muse.service.js';
 import { generateCoverArt } from '../utils/coverArtGenerator.js';
+import { useInputHistory } from '../hooks/useInputHistory.js';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts.js';
 
 /**
  * Map our internal MUSIC_STYLES keys → muse.top Chinese style names.
@@ -184,6 +186,7 @@ function MusicPage() {
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
   const [showWorksGallery, setShowWorksGallery] = useState(false);
+  const [showRecentInputs, setShowRecentInputs] = useState(false);
 
   const [sunoTaskId, setSunoTaskId] = useState(null);
   const [sunoAudioUrl, setSunoAudioUrl] = useState(null);
@@ -209,6 +212,11 @@ function MusicPage() {
 
   const progressTimerRef = useRef(null);
   const audioElementRef = useRef(null);
+  const promptTextareaRef = useRef(null);
+
+  // Input history: every submitted text is persisted (even on failed generation)
+  const promptHistory = useInputHistory('music_prompt');
+  const lyricsHistory = useInputHistory('music_lyrics');
 
   const musicHistory = getHistoryByType?.('song') || [];
   const displayedWorks = showWorksGallery ? musicHistory.slice() : musicHistory.slice(0, 2);
@@ -329,6 +337,12 @@ function MusicPage() {
       setError(t('music.please_enter_prompt'));
       return;
     }
+
+    // UX rule: persist every submitted text BEFORE generating, so inputs
+    // survive even when generation fails or has insufficient credits.
+    if (prompt.trim()) promptHistory.save(prompt);
+    if (lyrics.trim()) lyricsHistory.save(lyrics);
+    setShowRecentInputs(false);
 
     setError('');
     setIsGenerating(true);
@@ -763,6 +777,51 @@ function MusicPage() {
     setPrompt(INSPIRATION_CHIPS[idx]);
   };
 
+  // === Keyboard shortcuts (see hooks/useKeyboardShortcuts.js) ===
+  // Recall helpers: navigate input history and write the value back into the field.
+  const recallPromptPrev = () => {
+    const v = promptHistory.recallPrev(prompt);
+    if (v != null) setPrompt(v);
+  };
+  const recallPromptNext = () => {
+    const v = promptHistory.recallNext();
+    if (v != null) setPrompt(v);
+  };
+  // Field-scoped recall (Alt+↑/↓): act on whichever textarea is focused.
+  const recallFocusedPrev = () => {
+    if (document.activeElement === promptTextareaRef.current) {
+      const v = promptHistory.recallPrev(prompt);
+      if (v != null) setPrompt(v);
+    } else {
+      const v = lyricsHistory.recallPrev(lyrics);
+      if (v != null) setLyrics(v);
+    }
+  };
+  const recallFocusedNext = () => {
+    if (document.activeElement === promptTextareaRef.current) {
+      const v = promptHistory.recallNext();
+      if (v != null) setPrompt(v);
+    } else {
+      const v = lyricsHistory.recallNext();
+      if (v != null) setLyrics(v);
+    }
+  };
+
+  useKeyboardShortcuts({
+    onGenerate: () => { if (!isGenerating) handleGenerate(); },
+    onFocusPrompt: () => promptTextareaRef.current?.focus(),
+    onToggleRecentInputs: () => setShowRecentInputs(prev => !prev),
+    onToggleHistory: () => setShowHistory(prev => !prev),
+    onEscape: () => {
+      setShowRecentInputs(false);
+      if (showHistory) setShowHistory(false);
+    },
+    onRecallPrev: () => { recallPromptPrev(); promptTextareaRef.current?.focus(); },
+    onRecallNext: () => { recallPromptNext(); promptTextareaRef.current?.focus(); },
+    onFieldRecallPrev: recallFocusedPrev,
+    onFieldRecallNext: recallFocusedNext,
+  });
+
   const displayTitle = sunoAudioUrl ? sunoTitle
     : (museAudioUrl ? museTitle
       : (freeAudioUrl ? (prompt.slice(0, 25) || 'Free Song')
@@ -891,17 +950,66 @@ function MusicPage() {
         {/* Prompt Input */}
         <div className="relative">
           <textarea
+            ref={promptTextareaRef}
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => { setPrompt(e.target.value); promptHistory.resetNav(); }}
             placeholder={t('music.prompt_placeholder')}
             className="w-full h-20 md:h-24 bg-white/5 border border-white/10 rounded-xl p-3.5 pr-24 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-violet-500/50 resize-none"
           />
-          <button
-            onClick={generatePlaceholder}
-            className="absolute bottom-2.5 right-2.5 p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-          </button>
+          <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5">
+            <button
+              onClick={() => setShowRecentInputs(prev => !prev)}
+              title={t('music.recent_inputs')}
+              className={`p-2 rounded-lg border transition-colors ${showRecentInputs
+                ? 'bg-violet-500/20 border-violet-500/50 text-violet-300'
+                : 'bg-white/5 hover:bg-white/10 border-white/10 text-gray-400'}`}
+            >
+              <History className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={generatePlaceholder}
+              title={t('music.random')}
+              className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Recent inputs dropdown (also opened via Ctrl+P) */}
+          {showRecentInputs && (
+            <div className="absolute left-0 right-0 top-full mt-1 z-20 rounded-xl bg-[#1a1a2e]/95 backdrop-blur border border-violet-500/30 shadow-lg max-h-48 overflow-y-auto">
+              <div className="px-3 py-2 text-[10px] font-medium text-gray-400 uppercase tracking-wider sticky top-0 bg-[#1a1a2e]/95">
+                {t('music.recent_inputs')}
+              </div>
+              {promptHistory.entries.length === 0 ? (
+                <div className="px-3 py-3 text-xs text-gray-500">{t('music.no_recent_inputs')}</div>
+              ) : promptHistory.entries.map((entry, i) => (
+                <button
+                  key={`${entry.at}-${i}`}
+                  onClick={() => {
+                    setPrompt(entry.text);
+                    promptHistory.resetNav();
+                    setShowRecentInputs(false);
+                    promptTextareaRef.current?.focus();
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-gray-300 hover:bg-violet-500/10 hover:text-violet-200 transition-colors truncate border-b border-white/5 last:border-0"
+                  title={entry.text}
+                >
+                  <span className="text-gray-500 mr-2 font-mono">{new Date(entry.at).toLocaleString()}</span>
+                  {entry.text.length > 60 ? entry.text.slice(0, 60) + '...' : entry.text}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Keyboard shortcuts hint bar */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-gray-500">
+          <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Ctrl+Enter</kbd> {t('music.shortcut_generate')}</span>
+          <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Ctrl+K</kbd> {t('music.shortcut_focus')}</span>
+          <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Alt+↑/↓</kbd> {t('music.shortcut_recall')}</span>
+          <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Ctrl+P</kbd> {t('music.recent_inputs')}</span>
+          <span><kbd className="px-1 py-0.5 rounded bg-white/5 border border-white/10 font-mono">Ctrl+H</kbd> {t('lyrics.history')}</span>
         </div>
 
         {/* Lyrics Input (for Free engine vocals OR Muse Master Mode) */}
@@ -915,7 +1023,7 @@ function MusicPage() {
             </label>
             <textarea
               value={lyrics}
-              onChange={(e) => setLyrics(e.target.value)}
+              onChange={(e) => { setLyrics(e.target.value); lyricsHistory.resetNav(); }}
               placeholder={engine === 'muse'
                 ? t('music.muse_lyrics_placeholder')
                 : 'Enter lyrics here... e.g. 夏日阳光照耀，海浪轻轻拍岸，我们一起奔跑在沙滩上'}

@@ -2073,6 +2073,7 @@ function SunoPage({ onNavigate }) {
         autoCount={autoCount}
         engineName="Suno AI"
         onClose={() => setShowCreativePanel(false)}
+        onRequestStop={handleAutoClick}
       />
     </div>
   );

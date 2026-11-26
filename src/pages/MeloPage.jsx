@@ -2359,6 +2359,7 @@ function MeloPage({ onNavigate }) {
         autoCount={autoCount}
         engineName="Melo AI"
         onClose={() => setShowCreativePanel(false)}
+        onRequestStop={handleAutoClick}
       />
 
       <HistoryPanel isOpen={showHistory} onClose={() => setShowHistory(false)} />

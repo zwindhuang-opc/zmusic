@@ -2191,6 +2191,7 @@ function MusePage({ onNavigate }) {
         autoCount={autoCount}
         engineName="Muse AI"
         onClose={() => setShowCreativePanel(false)}
+        onRequestStop={handleAutoClick}
       />
 
       <HistoryPanel isOpen={showHistory} onClose={() => setShowHistory(false)} />
