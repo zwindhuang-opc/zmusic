@@ -1409,8 +1409,10 @@ function MeloPage({ onNavigate }) {
               </label>
               <div className="flex items-center gap-2">
                 <AiCaptionButton
-                  kind="lyrics"
+                  kind="song"
+                  engine="melo"
                   seed={lyrics}
+                  style={[...selectedGenres, ...selectedMoods].join(' / ')}
                   onApply={setLyrics}
                 />
                 <span className="text-[10px] text-gray-500">{lyrics.length} 字符</span>

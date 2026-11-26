@@ -25,9 +25,9 @@ export class AIController {
    */
   async captions(req, res) {
     try {
-      const { kind, seed, title, style, lang, count } = req.body || {};
+      const { kind, engine, seed, title, style, lang, count } = req.body || {};
       const result = await captionService.generateCaptions({
-        kind, seed, title, style, lang, count,
+        kind, engine, seed, title, style, lang, count,
       });
       res.status(200).json({ success: true, ...result });
     } catch (e) {

@@ -1223,9 +1223,10 @@ function SunoPage({ onNavigate }) {
                   </label>
                   <div className="flex items-center gap-2">
                     <AiCaptionButton
-                      kind="inspiration"
+                      kind="song"
+                      engine="suno"
                       seed={prompt}
-                      style={styleInputValue || styleInput}
+                      style={styleChips.length ? styleChips.join(', ') : (styleInputValue || styleInput)}
                       onApply={setPrompt}
                       maxLength={500}
                     />

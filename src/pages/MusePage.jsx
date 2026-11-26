@@ -1456,7 +1456,8 @@ function MusePage({ onNavigate }) {
                   </label>
                   <div className="flex items-center gap-2">
                     <AiCaptionButton
-                      kind="inspiration"
+                      kind="song"
+                      engine="muse"
                       seed={prompt}
                       style={selectedStyle}
                       onApply={setPrompt}
@@ -1494,7 +1495,8 @@ function MusePage({ onNavigate }) {
                     </label>
                     <div className="flex items-center gap-2">
                       <AiCaptionButton
-                        kind="lyrics"
+                        kind="song"
+                        engine="muse"
                         seed={prompt || lyrics}
                         style={selectedStyle}
                         onApply={setLyrics}

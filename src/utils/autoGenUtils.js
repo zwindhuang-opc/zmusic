@@ -49,17 +49,37 @@ const MELO_MOOD_LIST = [
   '励志', '怀旧', '梦幻', '力量', '温柔', '激情'
 ];
 
-const AUTO_TITLE_PREFIXES = [
-  '午夜', '星河', '雨后', '追风', '远方', '旧巷', '极光',
-  '云端', '破晓', '落叶', '潮汐', '逆光', '微光', '晚风',
-  '少年', '旅人', '候鸟', '旧梦', '山海', '烟火'
+// 短歌名词库（2~3 字）：组合后控制在 2~5 字，替代旧的「前缀 + 器乐后缀」
+// （例如「星河安魂曲」）这类又怪又长的标题。
+const AUTO_TITLE_NOUNS = [
+  '晚风', '逆光', '旧巷', '潮汐', '星河', '烟火', '候鸟', '归途', '微光', '雨后',
+  '远方', '清晨', '长街', '海风', '月光', '少年', '旅人', '站台', '枕边', '信封',
+  '窗台', '落日', '夜航', '余温', '白昼', '夏夜', '冬雪', '旧梦', '山海', '街灯',
+  '天桥', '南方', '北方', '风铃', '深海', '耳边', '巷口', '渡口', '晚霞', '心跳'
 ];
 
-const AUTO_TITLE_SUFFIXES = [
-  '之歌', '序曲', '独白', '叙事诗', '圆舞曲', '幻想曲', '随想曲',
-  '练习曲', '夜曲', '协奏曲', '小夜曲', '赋格', '变奏曲', '安魂曲',
-  '的回忆', '的告白', '的旅程', '的告别', '的约定', '的誓言'
-];
+// 主题 → 更贴题的短名词（命中时优先使用，让歌名和歌曲主题相关）
+const AUTO_THEME_TITLE_NOUNS = {
+  love: ['心动', '告白', '心事', '月光', '喜欢你'],
+  romance: ['心动', '告白', '心事', '月光', '喜欢你'],
+  loneliness: ['独白', '空房', '夜航', '晚风', '未接来电'],
+  sadness: ['余温', '雨天', '旧信', '无声', '散场'],
+  heartbreak: ['余温', '散场', '旧信', '雨天', '后来'],
+  dreams: ['追光', '远方', '少年', '星火', '路上'],
+  hope: ['微光', '破晓', '向阳', '明天', '新芽'],
+  friendship: ['旧友', '同行', '老酒', '并肩', '那年'],
+  success: ['凯旋', '登顶', '锋芒', '主场', '高光'],
+  nostalgia: ['旧梦', '旧巷', '那年', '老街', '旧照片'],
+  freedom: ['远方', '旷野', '风起', '公路', '自由'],
+  healing: ['雨后', '微光', '暖阳', '慢一点', '好好'],
+  adventure: ['远方', '公路', '旷野', '启程', '地图'],
+  nature: ['山海', '树林', '溪流', '云谷', '风与草'],
+  travel: ['远方', '站台', '公路', '地图', '行李'],
+  urban_life: ['霓虹', '长街', '晚归', '天桥', '地铁'],
+  memory: ['旧梦', '那年', '旧照片', '回声', '从前'],
+  triumph: ['凯旋', '登顶', '高光', '锋芒', '主场'],
+  companionship: ['并肩', '同行', '我们', '老朋友', '陪你'],
+};
 
 // === Random helpers ===
 
@@ -77,10 +97,32 @@ export function pickRandomThemeStyle() {
 }
 
 /**
- * Generate a random title
+ * Generate a short, natural song title (2~5 characters in Chinese).
+ *
+ * Previously this concatenated a "prefix + instrumental suffix" pair such as
+ * 「星河安魂曲」, which produced weird and overly long names. Titles are now
+ * built from short, human-sounding nouns and, when a theme is supplied, bias
+ * toward nouns that fit that theme.
+ *
+ * @param {string} [theme] Optional AUTO theme (e.g. 'love', 'dreams')
+ * @returns {string} Short song title
  */
-export function generateRandomTitle() {
-  return rand(AUTO_TITLE_PREFIXES) + rand(AUTO_TITLE_SUFFIXES);
+export function generateRandomTitle(theme = '') {
+  const themedNouns = AUTO_THEME_TITLE_NOUNS[theme];
+  const noun = themedNouns ? rand(themedNouns) : rand(AUTO_TITLE_NOUNS);
+
+  // A 4-character noun is already long enough on its own.
+  if (noun.length >= 4) return noun;
+
+  const patterns = [
+    (n) => n,
+    (n) => `${n}未眠`,
+    (n) => `${n}如故`,
+    (n) => `${n}与你`,
+    (n) => `写给${n}`,
+    (n) => `${n}以后`,
+  ];
+  return rand(patterns)(noun);
 }
 
 /**

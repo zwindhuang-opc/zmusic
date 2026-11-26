@@ -12,7 +12,8 @@ import apiClient from '../services/api.client.js';
  * 纯前端交互 + 一个后端接口（/api/ai/captions），不消耗任何生成积分。
  *
  * @param {object} props
- * @param {'inspiration'|'lyrics'|'share'|'title'} [props.kind='inspiration'] 文案类型
+ * @param {'song'|'inspiration'|'lyrics'|'share'|'title'} [props.kind='song'] 文案类型
+ * @param {'muse'|'suno'|'melo'} [props.engine] 当前 AI 页面（用于风格上下文）
  * @param {string} [props.seed] 当前输入框内容（作为上下文）
  * @param {string} [props.title] 歌曲标题（share/title 类型使用）
  * @param {string} [props.style] 当前选择的音乐风格
@@ -20,7 +21,8 @@ import apiClient from '../services/api.client.js';
  * @param {number} [props.maxLength] 目标输入框的最大长度（超出会截断）
  */
 export default function AiCaptionButton({
-  kind = 'inspiration',
+  kind = 'song',
+  engine = '',
   seed = '',
   title = '',
   style = '',
@@ -63,6 +65,7 @@ export default function AiCaptionButton({
         method: 'POST',
         body: JSON.stringify({
           kind,
+          engine,
           seed: seed.slice(0, 300),
           title,
           style,
@@ -83,7 +86,7 @@ export default function AiCaptionButton({
     } finally {
       setLoading(false);
     }
-  }, [kind, seed, title, style, lang, t]);
+  }, [kind, engine, seed, title, style, lang, t]);
 
   /** 首次点开时懒加载候选。 */
   const handleToggle = () => {
