@@ -385,6 +385,59 @@ await test('两次调用「换一批」产生不同组合', async () => {
 });
 
 // ---------------------------------------------------------------------------
+// CaptionService — polish 修饰模式（AI 修饰按钮）
+// ---------------------------------------------------------------------------
+console.log('\nCaptionService — polish (AI 修饰)');
+
+await test('polish + 正常 seed(≥3字) → 返回 3 条非空候选且均包含原 seed', async () => {
+  const seed = '雨后的街道';
+  const captions = captionService.buildLocalCaptions({ kind: 'polish', seed, lang: 'zh' });
+  assertEq(captions.length, 3, 'count');
+  assert(captions.every((c) => typeof c === 'string' && c.length > seed.length), '非空且扩展于 seed');
+  assert(captions.every((c) => c.includes(seed)), `每条必须保留原 seed：${JSON.stringify(captions)}`);
+  assertEq(new Set(captions).size, captions.length, '互不重复');
+});
+
+await test('polish + 短 seed(1~2字) → 补全后产出 3 条（只要 seed 非空）', async () => {
+  const a = captionService.buildLocalCaptions({ kind: 'polish', seed: '雨', lang: 'zh' });
+  assertEq(a.length, 3, '单字 → 3 条补全修饰');
+  assert(a.every((c) => c.includes('雨')), '必须保留 seed 关键词');
+  const b = captionService.buildLocalCaptions({ kind: 'polish', seed: 'hi', lang: 'zh' });
+  assertEq(b.length, 3, '2字 → 3 条补全修饰');
+  assertEq(captionService.buildLocalCaptions({ kind: 'polish', seed: '', lang: 'zh' }).length, 0, '空串才 → 空');
+});
+
+await test('polish + seed 含空白 → trim 后也能产出（非空即处理）', async () => {
+  const a = captionService.buildLocalCaptions({ kind: 'polish', seed: '  你好  ', lang: 'zh' });
+  assertEq(a.length, 3, 'trim 后 2 字也能补全');
+  const b = captionService.buildLocalCaptions({ kind: 'polish', seed: '  海边傍晚  ', lang: 'zh' });
+  assertEq(b.length, 3, 'trim 后 ≥3 字 正常');
+  const empty = captionService.buildLocalCaptions({ kind: 'polish', seed: '   ', lang: 'zh' });
+  assertEq(empty.length, 0, '全是空白 → 空');
+});
+
+await test('polish + 英文 seed → 返回纯英文候选', async () => {
+  const captions = captionService.buildLocalCaptions({ kind: 'polish', seed: 'summer breeze', lang: 'en' });
+  assertEq(captions.length, 3, 'count');
+  assert(captions.every((c) => /[a-zA-Z]/.test(c) && !/[一-鿿]/.test(c)), `应为纯英文：${JSON.stringify(captions)}`);
+  assert(captions.every((c) => c.includes('summer breeze')), '英文 seed 必须保留');
+});
+
+await test('polish + 多次调用产生不同批次（换一批）', async () => {
+  const a = captionService.buildLocalCaptions({ kind: 'polish', seed: '深夜的咖啡', lang: 'zh' }).join('|');
+  await new Promise((r) => setTimeout(r, 3));
+  const b = captionService.buildLocalCaptions({ kind: 'polish', seed: '深夜的咖啡', lang: 'zh' }).join('|');
+  assert(a !== b, '两批 polish 应不同');
+});
+
+await test('polish + count 参数夹紧', async () => {
+  const base = { kind: 'polish', seed: '安静的午后', lang: 'zh' };
+  assert(captionService.buildLocalCaptions({ ...base, count: 0 }).length >= 1, 'count=0 → ≥1');
+  assert(captionService.buildLocalCaptions({ ...base, count: 99 }).length <= 5, 'count=99 → ≤5');
+  assertEq(captionService.buildLocalCaptions({ ...base, count: 2 }).length, 2, 'count=2 → 2');
+});
+
+// ---------------------------------------------------------------------------
 // AIController — POST /api/ai/captions 处理层
 // ---------------------------------------------------------------------------
 console.log('\nAIController — captions endpoint');
@@ -395,6 +448,21 @@ await test('默认参数返回 3 条候选，source=local', async () => {
   assertEq(r.body.success, true, 'success flag');
   assertEq(r.body.captions.length, 3, 'count');
   assertEq(r.body.source, 'local', 'source (no LLM key configured)');
+});
+
+await test('polish kind 透传 + 短 seed(单字) → 补全后 3 条', async () => {
+  const r = await call(aiController.captions, { body: { kind: 'polish', seed: '嗯' } });
+  assertEq(r.status, 200, 'status');
+  assertEq(r.body.success, true, 'success');
+  assertEq(r.body.captions.length, 3, '单字也能补全修饰');
+  assert(r.body.captions.every((c) => c.includes('嗯')), '必须保留 seed');
+});
+
+await test('polish kind 透传 + 正常 seed → 3 条候选且均保留 seed', async () => {
+  const r = await call(aiController.captions, { body: { kind: 'polish', seed: '雨夜的地铁', lang: 'zh' } });
+  assertEq(r.status, 200, 'status');
+  assertEq(r.body.captions.length, 3, 'count');
+  assert(r.body.captions.every((c) => c.includes('雨夜的地铁')), '原 seed 必须保留');
 });
 
 await test('空 body 也能返回候选（kind 默认值兜底）', async () => {

@@ -351,6 +351,42 @@ async function runTests() {
     return data;
   }));
 
+  // polish kind 集成测试（AI 修饰功能）
+  results.push(await test('POST /api/ai/captions kind=polish + 短 seed(单字) → 补全后产出 3 条', async () => {
+    const data = await postCaptions({ kind: 'polish', seed: '雨' });
+    if (data.captions?.length !== 3) throw new Error(`单字 seed 应补全后产出 3 条，got ${data.captions?.length}`);
+    if (!data.captions.every((c) => c.includes('雨'))) {
+      throw new Error(`必须保留 seed 关键词：${JSON.stringify(data.captions)}`);
+    }
+    return data;
+  }));
+
+  results.push(await test('POST /api/ai/captions kind=polish + 空 seed → 空数组', async () => {
+    const data = await postCaptions({ kind: 'polish', seed: '' });
+    if (!Array.isArray(data.captions)) throw new Error('captions should be array');
+    if (data.captions.length !== 0) throw new Error(`空 seed 必须返回空数组，got ${data.captions.length}`);
+    return data;
+  }));
+
+  results.push(await test('POST /api/ai/captions kind=polish + 正常 seed → 3 条且保留 seed', async () => {
+    const data = await postCaptions({ kind: 'polish', seed: '海边的日落', lang: 'zh' });
+    if (data.captions?.length !== 3) throw new Error(`expected 3, got ${data.captions?.length}`);
+    if (!data.captions.every((c) => c.includes('海边的日落'))) {
+      throw new Error(`polish must preserve seed: ${JSON.stringify(data.captions)}`);
+    }
+    if (new Set(data.captions).size !== 3) throw new Error('duplicate polish candidates');
+    return data;
+  }));
+
+  results.push(await test('POST /api/ai/captions kind=polish + 英文 → 纯英文输出', async () => {
+    const data = await postCaptions({ kind: 'polish', seed: 'midnight rain', lang: 'en' });
+    if (data.captions?.length !== 3) throw new Error(`expected 3, got ${data.captions?.length}`);
+    if (!data.captions.every((c) => /[a-zA-Z]/.test(c) && !/[一-鿿]/.test(c))) {
+      throw new Error(`expected pure English: ${JSON.stringify(data.captions)}`);
+    }
+    return data;
+  }));
+
   const passed = results.filter((r) => r.passed).length;
   const skipped = results.filter((r) => r.skipped).length;
   const total = results.length;

@@ -538,68 +538,118 @@ function buildSongBrief(rand, isZh, { style = "", seed = "" } = {}) {
  * @returns {string[]} 候选文案列表
  */
 /**
- * "AI 修饰" 的本地策略组 —— 基于用户已有 seed 从不同维度润色/扩写。
+ * polish 模式两阶段流程：
  *
- * 每条候选随机选一个维度，把 seed 包进去，产出同主题但更有画面感的句子。
- * 如果 seed 本身很短（< 5 字），用更激进的扩写模板；
- * 如果 seed 已有画面感，就做轻量修饰或换视角。
+ * Phase 1 — 补全（complete）：把零散 seed 变成完整可感知的句子。
+ *   seed 可能是：零散词（"雨夜"）、短语（"好人與壞人"）、残缺句
+ *   → 补成：完整的主谓宾 + 场景/时间/情绪 的一句话。
+ *   → 如果 seed 本身已经是完整句就复用，只加氛围前缀。
  *
- * 维度覆盖：意象 / 情绪 / 视角 / 修辞 / 节奏词
+ * Phase 2 — 修饰（decorate）：基于补全后的完整句，做多维度联想扩展。
+ *   覆盖 6 个维度，每条候选选 1~2 个维度叠加，产出 3 个风格各异的修饰版本。
+ *   每个候选必须保留 seed 的核心语义，不能跑题。
+ *
+ * 核心约束：不凭空造歌——只修饰用户给的核心，让它有画面感、有情绪、适合做歌词。
  */
-const ZH_POLISH_STRATEGIES = [
-  // 加具体意象（让描述"看得见"）
-  (seed, rand) => `${seed} —— 比如${pick(rand, ZH_SCENES)}，${pick(rand, ZH_IMAGERY)}。`,
-  // 加情绪落点
-  (seed, rand) => `${seed}，让${pick(rand, ZH_MOODS)}的人想起${pick(rand, ZH_IMAGERY)}。`,
-  // 换第一人称代入
-  (seed, rand) => `我曾在${pick(rand, ZH_SCENES)}想过${seed}，那感觉像${pick(rand, ZH_IMAGERY)}。`,
-  // 加感官细节（声音/温度/触感）
-  (seed, rand) => `${seed}，还有${pick(rand, ZH_IMAGERY)}的声音，${pick(rand, ZH_MOODS)}得像${pick(rand, ZH_SCENES)}。`,
-  // 比喻/通感修辞
-  (seed, rand) => `${seed}像${pick(rand, ZH_IMAGERY)}，在${pick(rand, ZH_SCENES)}里慢慢${pick(rand, ZH_MOODS)}。`,
-  // 换拟人视角
-  (seed, rand) => `${pick(rand, ZH_IMAGERY)}在${pick(rand, ZH_SCENES)}里听见了${seed}，它也${pick(rand, ZH_MOODS)}了。`,
-  // 加递进节奏（适合歌词）
-  (seed, rand) => `${seed}，先是${pick(rand, ZH_MOODS)}，然后${pick(rand, ZH_MOODS)}，最后${pick(rand, ZH_MOODS)}。`,
-  // 场景 → 情绪 → 落点
-  (seed, rand) => `在${pick(rand, ZH_SCENES)}，我${pick(rand, ZH_MOODS)}地想起${seed}，然后${pick(rand, ZH_ENDINGS)}。`,
+
+// Phase 1 — 补全模板（把 seed 变成完整句）
+const ZH_COMPLETE_PATTERNS = [
+  (seed, rand) => `我想起了${seed}，那让我感到${pick(rand, ZH_MOODS)}。`,
+  (seed, rand) => `在${pick(rand, ZH_SCENES)}，有人在${seed}，周围飘着${pick(rand, ZH_IMAGERY)}。`,
+  (seed, rand) => `${seed}的时候，时间好像停住了，连${pick(rand, ZH_IMAGERY)}都变得${pick(rand, ZH_MOODS)}。`,
+  (seed, rand) => `${seed}，像一场${pick(rand, ZH_MOODS)}的梦，醒来只剩${pick(rand, ZH_IMAGERY)}。`,
+  (seed, rand) => `${pick(rand, ZH_SCENES)}里的${seed}，让${pick(rand, ZH_MOODS)}的人想起${pick(rand, ZH_IMAGERY)}。`,
+  (seed, rand) => `${seed}从${pick(rand, ZH_SCENES)}走来，带着${pick(rand, ZH_IMAGERY)}和${pick(rand, ZH_MOODS)}。`,
+];
+const EN_COMPLETE_PATTERNS = [
+  (seed, rand) => `I thought about ${seed}, and it made me feel ${pick(rand, EN_MOODS)}.`,
+  (seed, rand) => `In ${pick(rand, EN_SCENES)}, someone is ${seed}, surrounded by ${pick(rand, EN_IMAGERY)}.`,
+  (seed, rand) => `When ${seed}, time seems to stop — even ${pick(rand, EN_IMAGERY)} feels ${pick(rand, EN_MOODS)}.`,
+  (seed, rand) => `${seed}, like a ${pick(rand, EN_MOODS)} dream — waking up left only ${pick(rand, EN_IMAGERY)}.`,
+  (seed, rand) => `${seed} in ${pick(rand, EN_SCENES)} makes ${pick(rand, EN_MOODS)} people think of ${pick(rand, EN_IMAGERY)}.`,
+  (seed, rand) => `${seed} walked in from ${pick(rand, EN_SCENES)}, carrying ${pick(rand, EN_IMAGERY)} and feeling ${pick(rand, EN_MOODS)}.`,
 ];
 
-const EN_POLISH_STRATEGIES = [
-  (seed, rand) => `${seed} — think ${pick(rand, EN_SCENES)}, and ${pick(rand, EN_IMAGERY)}.`,
-  (seed, rand) => `${seed}, so the ${pick(rand, EN_MOODS)} ones think of ${pick(rand, EN_IMAGERY)}.`,
-  (seed, rand) => `I once stood in ${pick(rand, EN_SCENES)} thinking about ${seed}, felt like ${pick(rand, EN_IMAGERY)}.`,
-  (seed, rand) => `${seed}, with the sound of ${pick(rand, EN_IMAGERY)}, ${pick(rand, EN_MOODS)} in ${pick(rand, EN_SCENES)}.`,
-  (seed, rand) => `${seed} is like ${pick(rand, EN_IMAGERY)}, slowly ${pick(rand, EN_MOODS)} in ${pick(rand, EN_SCENES)}.`,
-  (seed, rand) => `${pick(rand, EN_IMAGERY)} in ${pick(rand, EN_SCENES)} overhears ${seed}, and it ${pick(rand, EN_MOODS)} too.`,
-  (seed, rand) => `${seed} — first ${pick(rand, EN_MOODS)}, then ${pick(rand, EN_MOODS)}, finally ${pick(rand, EN_MOODS)}.`,
-  (seed, rand) => `At ${pick(rand, EN_SCENES)}, I ${pick(rand, EN_MOODS)}ly recall ${seed}, and then ${pick(rand, EN_ENDINGS)}.`,
+// Phase 2 — 修饰维度（每个维度对补全后的句子做一层增强）
+const ZH_DECORATE_DIMS = [
+  (full, coreSeed, rand) => `${full} 耳边还能听见${pick(rand, ZH_IMAGERY)}的声音，空气里混着${pick(rand, ZH_SCENES)}的气息。`,
+  (full, coreSeed, rand) => `${full} 先是${pick(rand, ZH_MOODS)}，然后慢慢${pick(rand, ZH_MOODS)}，最后只剩${pick(rand, ZH_MOODS)}。`,
+  (full, coreSeed, rand) => `${full} 这一切像${pick(rand, ZH_IMAGERY)}，在${pick(rand, ZH_SCENES)}里慢慢化开。`,
+  (full, coreSeed, rand) => `${full} 站在远处看，它像${pick(rand, ZH_IMAGERY)}；走进去才发现，${coreSeed}本来就属于这里。`,
+  (full, coreSeed, rand) => `${full} 那一瞬${pick(rand, ZH_MOODS)}得像过了一整年，连${pick(rand, ZH_IMAGERY)}都记住了${coreSeed}。`,
+  (full, coreSeed, rand) => `${full} 连${pick(rand, ZH_IMAGERY)}都停下了，它静静地看着${coreSeed}，也变得${pick(rand, ZH_MOODS)}起来。`,
 ];
+const EN_DECORATE_DIMS = [
+  (full, coreSeed, rand) => `${full} You can hear ${pick(rand, EN_IMAGERY)}, the air smells of ${pick(rand, EN_SCENES)}.`,
+  (full, coreSeed, rand) => `${full} First feeling ${pick(rand, EN_MOODS)}, then slowly ${pick(rand, EN_MOODS)}, finally just ${pick(rand, EN_MOODS)}.`,
+  (full, coreSeed, rand) => `${full} It's all like ${pick(rand, EN_IMAGERY)}, dissolving softly in ${pick(rand, EN_SCENES)}.`,
+  (full, coreSeed, rand) => `${full} From afar it looked like ${pick(rand, EN_IMAGERY)} — up close, ${coreSeed} was always part of this.`,
+  (full, coreSeed, rand) => `${full} That ${pick(rand, EN_MOODS)} moment lasted a whole year — even ${pick(rand, EN_IMAGERY)} remembers ${coreSeed}.`,
+  (full, coreSeed, rand) => `${full} Even ${pick(rand, EN_IMAGERY)} stopped, watching ${coreSeed}, and became ${pick(rand, EN_MOODS)} too.`,
+];
+
+function isCompleteSentence(seed, isZh) {
+  const s = seed.trim();
+  if (!s) return false;
+  if (/[。！？.!?…]$/.test(s)) return true;
+  if (isZh) {
+    return /[我他她它人们心爱生命]/.test(s) && /[想爱过在是走听见看见感觉记得忘记等待遇见失去拥有]/.test(s);
+  }
+  const hasSubj = /^(I|You|He|She|It|We|They|The|This|That|A|An|My|Your|His|Her|Our|Their|Things|People|Time|Love|Life|Death|Hope|Dream)/;
+  const hasVerb = /\b(is|are|was|were|have|has|had|do|does|did|feel|felt|think|thought|see|saw|love|loved|miss|missed|remember|remembered|go|went|come|came)\b/i;
+  return hasSubj.test(s) && hasVerb.test(s);
+}
+
+function extractCore(seed, isZh) {
+  if (isZh) return seed.trim();
+  return seed.trim().split(/\s+/).slice(0, 4).join(' ');
+}
 
 function buildPolishCaptions(rand, seed, style, isZh) {
   const trimmed = String(seed || "").trim();
-  // 太短 → 直接返回空（让 AiCaptionButton 显示"请先输入点东西"提示）
-  if (trimmed.length < 3) return [];
+  if (!trimmed) return [];
 
-  const strategies = isZh ? ZH_POLISH_STRATEGIES : EN_POLISH_STRATEGIES;
-  const shortSeed = trimmed.length < 8;
+  const completePats = isZh ? ZH_COMPLETE_PATTERNS : EN_COMPLETE_PATTERNS;
+  const decorateDims = isZh ? ZH_DECORATE_DIMS : EN_DECORATE_DIMS;
+  const coreSeed = extractCore(trimmed, isZh);
+  const alreadyComplete = isCompleteSentence(trimmed, isZh);
+
   const out = [];
   const used = new Set();
 
-  for (let i = 0; i < strategies.length * 3 && out.length < 3; i += 1) {
-    let text;
-    if (shortSeed) {
-      // 种子太短，用最激进的扩写模板
-      text = pick(rand, strategies)(trimmed, rand);
+  for (let round = 0; round < 20 && out.length < 3; round += 1) {
+    // Phase 1: 补全
+    let fullSentence;
+    if (alreadyComplete) {
+      fullSentence = isZh
+        ? `关于${coreSeed}——` + trimmed
+        : `About ${coreSeed} — ` + trimmed;
     } else {
-      // 正常修饰
-      text = strategies[i % strategies.length](trimmed, rand);
+      fullSentence = completePats[round % completePats.length](trimmed, rand);
     }
-    if (!used.has(text)) {
-      used.add(text);
-      out.push(text);
-    }
+
+    // Phase 2: 选 1 个修饰维度叠加
+    const dim = decorateDims[round % decorateDims.length];
+    const text = dim(fullSentence, coreSeed, rand);
+
+    // 必须包含 coreSeed（防止跑题）
+    if (!text.includes(coreSeed)) continue;
+    if (!text || text.trim().length < 5) continue;
+    if (used.has(text)) continue;
+
+    used.add(text);
+    out.push(text);
   }
+
+  // Fallback：如果多轮后还是不够，直接用补全模板产出
+  while (out.length < 3) {
+    const fb = completePats[out.length % completePats.length](trimmed, rand);
+    if (!used.has(fb) && fb.includes(coreSeed) && fb.trim().length >= 5) {
+      used.add(fb);
+      out.push(fb);
+    } else break;
+  }
+
   return out;
 }
 
