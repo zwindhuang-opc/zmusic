@@ -1354,6 +1354,7 @@ export class MuseController {
 
         // STEP 1 (quick): run the deep-think SSE stream to produce `think`
         let think = "";
+        let thinkFailed = false;
         if (quickCfg.deepseekEnable !== false) {
           const { think: streamed, error: thinkErr } = await museThinkStream(
             prompt,
@@ -1361,23 +1362,41 @@ export class MuseController {
             instrumental,
           );
           if (thinkErr) {
-            logger.error(`[generate/quick] think stream failed: ${thinkErr}`);
-            return res.status(502).json({
-              success: false,
-              error: `Muse deep-think failed: ${thinkErr}`,
-            });
+            // FALLBACK: deep-think 失败不阻塞生成 — 切换到 master endpoint
+            // 用 prompt 当 lyrics 继续走普通 generate 路径
+            logger.warn(
+              `[generate/quick] think stream failed: ${thinkErr} — falling back to master endpoint`,
+            );
+            thinkFailed = true;
+          } else {
+            think = streamed;
           }
-          think = streamed;
         }
 
-        // STEP 2 (quick): submit generation with the think payload
-        endpoint = "/project/song/v1/song/deepseek/generate";
-        body = {
-          description: prompt,
-          think,
-          songModel: model,
-          instrumental: Boolean(instrumental),
-        };
+        // STEP 2: submit generation
+        // 如果 deep-think 失败 → 切换到 master endpoint（不需要 think）
+        if (thinkFailed) {
+          endpoint = "/project/song/v1/song/generate";
+          body = {
+            prompt, // master 用 lyrics 字段也接受 prompt
+            title: title || prompt?.substring(0, 20) || "Untitled",
+            ...(style ? { tags: style } : {}),
+            instrumental: Boolean(instrumental),
+            songModel: model,
+            custom: true,
+          };
+          logger.info(
+            `[generate/quick-fallback] switched to master endpoint after deep-think failure`,
+          );
+        } else {
+          endpoint = "/project/song/v1/song/deepseek/generate";
+          body = {
+            description: prompt,
+            think,
+            songModel: model,
+            instrumental: Boolean(instrumental),
+          };
+        }
       }
 
       logger.info(`[generate/${mode}] Calling ${endpoint}...`);

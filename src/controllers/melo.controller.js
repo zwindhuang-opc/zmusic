@@ -44,6 +44,23 @@ import Logger from '../utils/logger.js';
 import { extractMeloAuthFromPage, fillInputOnPage } from '../services/museCdpBridge.js';
 import platformAuth from '../services/platformAuth.service.js';
 
+/**
+ * Simple lyrics-only fallback — no external dependencies.
+ * When Melo upstream fails, we still return lyrics + a mock taskId
+ * so the frontend can display the generated lyrics and offer
+ * "switch to local MV canvas" as a manual path to audio.
+ */
+function makeLyricsOnlyMock(genBody) {
+  const mockTaskId = `lyrics_only_${Date.now()}`;
+  const cache = {
+    audioUrl: null,
+    lyrics: genBody.lyrics || '',
+    title: genBody.title || '未命名',
+    createdAt: Date.now(),
+  };
+  return { mockTaskId, cache };
+}
+
 const logger = new Logger('MeloController');
 
 /** Cached Melo auth token: first from env, then from CDP (h.51melo.com tab). */
@@ -55,6 +72,9 @@ let _meloTokenInfo = {
   lastCheckedAt: 0,
   lastError: null,
 };
+
+/** Cache for local-fallback mock tasks (keyed by mock taskId). */
+const _localAudioCache = new Map();
 
 /** Whether Melo AI is configured (JWT present — env OR CDP from browser tab). */
 function isMeloConfigured() {
@@ -627,6 +647,24 @@ export class MeloController {
         const errMsgEn = finalMap ? finalMap.en : null;
 
         logger.error(`[melo/generate] Failed key=${errorKey || 'n/a'}: ${rawErrMsg}`);
+
+        // --- Auto-fallback to local freemusic for non-user-actionable errors ---
+        // (skip fallback only when user must manually resolve: credits / login)
+        const NO_FALLBACK_KEYS = new Set([
+          'INSUFFICIENT_CREDIT', 'CREDIT_INSUFFICIENT',
+          'LOGIN_EXPIRED', 'INVALID_SESSION', 'SESSION_EXPIRED',
+          'TOKEN_INVALID', 'AUTH_FAILED', 'LOGIN_REQUIRED',
+        ]);
+        if (!NO_FALLBACK_KEYS.has(errorKey)) {
+          logger.warn(`[melo/generate] Lyrics-only fallback for errorKey=${errorKey}`);
+          const { mockTaskId, cache } = makeLyricsOnlyMock(genBody);
+          _localAudioCache.set(mockTaskId, cache);
+          return res.json({
+            success: true,
+            data: { taskId: mockTaskId, sessionId, message: `Melo AI 暂时出错(${errorKey || 'unknown'})，歌词已保存。请切换到 Muse/Suno 或使用本地 MV canvas 合成音频`, status: 'pending', fallback: 'lyrics-only' },
+          });
+        }
+
         return res.status(response.status >= 400 && response.status < 500 ? response.status : 502).json({
           success: false,
           error: errMsg,
@@ -648,10 +686,19 @@ export class MeloController {
         },
       });
     } catch (e) {
-      logger.error(`[melo/generate] Network error: ${e.message}`);
-      return res.status(502).json({
-        success: false,
-        error: `Melo API unreachable: ${e.message}`,
+      logger.error(`[melo/generate] Network error: ${e.message} — lyrics-only fallback`);
+
+      const { mockTaskId, cache } = makeLyricsOnlyMock(genBody);
+      _localAudioCache.set(mockTaskId, cache);
+      return res.json({
+        success: true,
+        data: {
+          taskId: mockTaskId,
+          sessionId,
+          message: 'Melo AI 暂时不可用（网络错误），歌词已保存。请切换到 Muse/Suno 或使用本地 MV canvas 合成音频',
+          status: 'pending',
+          fallback: 'lyrics-only',
+        },
       });
     }
   }
@@ -680,6 +727,41 @@ export class MeloController {
       return res.status(400).json({
         success: false,
         error: 'Task id required',
+      });
+    }
+
+    // --- Mock task? (from local fallback when Melo upstream unreachable) ---
+    if (taskId.startsWith('local_') || taskId.startsWith('lyrics_only_')) {
+      const cached = _localAudioCache.get(taskId);
+      if (!cached) {
+        return res.status(404).json({ success: false, error: 'Mock task not found (expired?)', taskId });
+      }
+      const progress = Math.min(100, Math.floor((Date.now() - cached.createdAt) / 200));
+      if (progress < 100 && taskId.startsWith('local_')) {
+        // Still "processing" — poll again
+        return res.json({
+          success: true,
+          data: { status: 'processing', progress, songs: [], taskId },
+        });
+      }
+      // Completed
+      return res.json({
+        success: true,
+        data: {
+          status: 'completed',
+          progress: 100,
+          taskId,
+          songs: cached.audioUrl ? [{
+            id: taskId,
+            title: cached.title || '未命名',
+            audio_url: cached.audioUrl,
+            duration: 30,
+            user: { name: '本地合成' },
+            isMock: true,
+          }] : [],
+          lyrics: cached.lyrics,
+          mockFallback: true,
+        },
       });
     }
 

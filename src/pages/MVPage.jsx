@@ -96,7 +96,7 @@ const ENGINE_THEMES = {
   },
 };
 
-function MVPage({ engine = 'muse', engineName = 'Muse AI' }) {
+function MVPage({ engine = 'local', engineName = '本地合成' }) {
   const { t, ts, currentLang } = useTranslation();
   const { addToHistory, updateHistory, removeFromHistory, copyToClipboard, pendingLyrics, showToast, sessions } = useGeneration();
   const autoProgress = useAutoProgress();
@@ -615,17 +615,24 @@ function MVPage({ engine = 'muse', engineName = 'Muse AI' }) {
 
       let musicResult;
 
-      console.log('[MVPage] Starting generation:', { engine, genre: effGenre, duration: effDuration, hasPrompt: !!prompt, isAuto });
+      // AUTO-FALLBACK: external engine with no prompt → use local canvas
+      // (Muse/Suno/Melo all need a prompt; without one we silently switch)
+      const _effectiveEngine = (engine !== 'local' && !prompt?.trim()) ? 'local' : engine;
+      if (_effectiveEngine !== engine) {
+        console.log(`[MVPage] engine=${engine} but no prompt → auto-fallback to local`);
+      }
 
-      if (engine === 'muse') {
+      console.log('[MVPage] Starting generation:', { engine, effEngine: _effectiveEngine, genre: effGenre, duration: effDuration, hasPrompt: !!prompt, isAuto });
+
+      if (_effectiveEngine === 'muse') {
         console.log('[MVPage] Calling Muse AI generateMusic...');
         musicResult = await generateWithMuse(params);
         console.log('[MVPage] Muse result:', { hasAudio: !!musicResult?.url });
-      } else if (engine === 'suno') {
+      } else if (_effectiveEngine === 'suno') {
         console.log('[MVPage] Calling Suno AI generateMusic...');
         musicResult = await generateWithSuno(params);
         console.log('[MVPage] Suno result:', { hasAudio: !!musicResult?.url });
-      } else if (engine === 'melo') {
+      } else if (_effectiveEngine === 'melo') {
         console.log('[MVPage] Calling Melo AI generateMusic...');
         musicResult = await generateWithMelo(params);
         console.log('[MVPage] Melo result:', { hasAudio: !!musicResult?.url });
