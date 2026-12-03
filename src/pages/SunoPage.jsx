@@ -1230,6 +1230,14 @@ function SunoPage({ onNavigate }) {
                       onApply={setPrompt}
                       maxLength={500}
                     />
+                    <AiCaptionButton
+                      kind="polish"
+                      engine="suno"
+                      seed={prompt}
+                      style={styleChips.length ? styleChips.join(', ') : (styleInputValue || styleInput)}
+                      onApply={setPrompt}
+                      maxLength={500}
+                    />
                     <span className="text-[10px] text-gray-500">{prompt.length}/500</span>
                   </div>
                 </div>

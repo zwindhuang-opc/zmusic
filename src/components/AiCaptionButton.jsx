@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Sparkles, RefreshCw, Loader2, Check } from 'lucide-react';
+import { Sparkles, RefreshCw, Loader2, Check, Wand2 } from 'lucide-react';
 import { useTranslation } from '../i18n/useTranslation.js';
 import apiClient from '../services/api.client.js';
 
@@ -9,12 +9,17 @@ import apiClient from '../services/api.client.js';
  * 放在文本输入框标签旁：点一下 → 后端给 3 条候选文案 →
  * 点任意一条即填入对应输入框，不满意点「换一批」。
  *
+ * kind 控制候选来源：
+ *   - song / inspiration / lyrics ：从零生成统一的创作简报
+ *   - polish                      ：基于用户已有文字做修饰/扩写
+ *   - share / title               ：发布文案或短歌名
+ *
  * 纯前端交互 + 一个后端接口（/api/ai/captions），不消耗任何生成积分。
  *
  * @param {object} props
- * @param {'song'|'inspiration'|'lyrics'|'share'|'title'} [props.kind='song'] 文案类型
+ * @param {'song'|'inspiration'|'lyrics'|'polish'|'share'|'title'} [props.kind='song'] 文案类型
  * @param {'muse'|'suno'|'melo'} [props.engine] 当前 AI 页面（用于风格上下文）
- * @param {string} [props.seed] 当前输入框内容（作为上下文）
+ * @param {string} [props.seed] 当前输入框内容（polish 模式必填；其他模式作为上下文）
  * @param {string} [props.title] 歌曲标题（share/title 类型使用）
  * @param {string} [props.style] 当前选择的音乐风格
  * @param {(text:string)=>void} props.onApply 选中候选后的回调
@@ -30,11 +35,15 @@ export default function AiCaptionButton({
   maxLength,
 }) {
   const { t, lang } = useTranslation();
+  const isPolish = kind === 'polish';
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [captions, setCaptions] = useState([]);
   const [error, setError] = useState('');
   const rootRef = useRef(null);
+
+  // polish 模式下 seed 太短 → 直接提示，不发请求
+  const seedTooShort = isPolish && String(seed || '').trim().length < 3;
 
   /** 关闭面板；点击外部或 ESC 触发。 */
   useEffect(() => {
@@ -58,6 +67,12 @@ export default function AiCaptionButton({
    * @param {boolean} regenerate 是否为「换一批」
    */
   const fetchCaptions = useCallback(async (regenerate = false) => {
+    if (seedTooShort && isPolish) {
+      setCaptions([]);
+      setError('');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -71,7 +86,6 @@ export default function AiCaptionButton({
           style,
           lang: lang === 'en' ? 'en' : 'zh',
           count: 3,
-          // 换一批时给后端一个变化因子
           nonce: regenerate ? Date.now() : undefined,
         }),
       });
@@ -86,7 +100,7 @@ export default function AiCaptionButton({
     } finally {
       setLoading(false);
     }
-  }, [kind, engine, seed, title, style, lang, t]);
+  }, [kind, engine, seed, title, style, lang, t, isPolish, seedTooShort]);
 
   /** 首次点开时懒加载候选。 */
   const handleToggle = () => {
@@ -101,20 +115,50 @@ export default function AiCaptionButton({
     setOpen(false);
   };
 
+  // polish 模式用青蓝色调，和「AI 生词」的紫粉色区分
+  const accent = isPolish
+    ? {
+        btnBg: 'from-sky-500/20 to-cyan-500/20',
+        btnBorder: 'border-sky-400/40',
+        btnText: 'text-sky-200',
+        btnHoverBg: 'hover:from-sky-500/30 hover:to-cyan-500/30',
+        accentText: 'text-sky-400',
+        accentRing: 'hover:border-sky-400/50 hover:bg-sky-500/10',
+        icon: Wand2,
+      }
+    : {
+        btnBg: 'from-fuchsia-500/20 to-purple-500/20',
+        btnBorder: 'border-fuchsia-400/40',
+        btnText: 'text-fuchsia-200',
+        btnHoverBg: 'hover:from-fuchsia-500/30 hover:to-purple-500/30',
+        accentText: 'text-fuchsia-400',
+        accentRing: 'hover:border-fuchsia-400/50 hover:bg-fuchsia-500/10',
+        icon: Sparkles,
+      };
+  const Icon = accent.icon;
+
+  // polish 模式下标题/按钮/empty 提示都换
+  const btnLabel = isPolish ? t('aiCaption.polish_button') : t('aiCaption.button');
+  const panelTitle = isPolish ? t('aiCaption.polish_title') : t('aiCaption.title');
+  const hint = isPolish ? t('aiCaption.polish_hint') : t('aiCaption.hint');
+  const emptyMsg = isPolish
+    ? (seedTooShort ? t('aiCaption.polish_short_seed') : t('aiCaption.polish_empty'))
+    : t('aiCaption.empty');
+
   return (
     <div className="relative inline-block" ref={rootRef}>
       <button
         type="button"
         onClick={handleToggle}
-        title={t('aiCaption.hint')}
-        className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium
-                   bg-gradient-to-r from-fuchsia-500/20 to-purple-500/20
-                   border border-fuchsia-400/40 text-fuchsia-200
-                   hover:from-fuchsia-500/30 hover:to-purple-500/30 hover:text-white
-                   transition-all"
+        title={hint}
+        className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium
+                   bg-gradient-to-r ${accent.btnBg}
+                   border ${accent.btnBorder} ${accent.btnText}
+                   ${accent.btnHoverBg} hover:text-white
+                   transition-all`}
       >
-        {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-        {t('aiCaption.button')}
+        {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Icon className="w-3 h-3" />}
+        {btnLabel}
       </button>
 
       {open && (
@@ -124,13 +168,13 @@ export default function AiCaptionButton({
         >
           <div className="flex items-center justify-between px-1">
             <span className="text-[11px] font-medium text-gray-300 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-fuchsia-400" />
-              {t('aiCaption.title')}
+              <Icon className={`w-3 h-3 ${accent.accentText}`} />
+              {panelTitle}
             </span>
             <button
               type="button"
               onClick={() => fetchCaptions(true)}
-              disabled={loading}
+              disabled={loading || seedTooShort}
               className="flex items-center gap-1 text-[10px] text-gray-400 hover:text-white disabled:opacity-50 transition-colors"
             >
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
@@ -150,7 +194,7 @@ export default function AiCaptionButton({
           )}
 
           {!loading && !error && captions.length === 0 && (
-            <div className="px-1 py-3 text-[11px] text-gray-500">{t('aiCaption.empty')}</div>
+            <div className="px-1 py-3 text-[11px] text-gray-500">{emptyMsg}</div>
           )}
 
           {!loading && !error && captions.map((text, i) => (
@@ -158,21 +202,21 @@ export default function AiCaptionButton({
               type="button"
               key={`${i}-${text.slice(0, 12)}`}
               onClick={() => handleApply(text)}
-              className="group w-full text-left rounded-lg border border-white/10 bg-white/[0.03]
-                         hover:border-fuchsia-400/50 hover:bg-fuchsia-500/10 px-2.5 py-2
-                         transition-all"
+              className={`group w-full text-left rounded-lg border border-white/10 bg-white/[0.03]
+                         ${accent.accentRing} px-2.5 py-2
+                         transition-all`}
             >
               <div className="text-[11.5px] leading-relaxed text-gray-200 whitespace-pre-line">
                 {text}
               </div>
-              <div className="mt-1 flex items-center gap-1 text-[10px] text-fuchsia-300 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className={`mt-1 flex items-center gap-1 text-[10px] ${accent.accentText} opacity-0 group-hover:opacity-100 transition-opacity`}>
                 <Check className="w-3 h-3" />
                 {t('aiCaption.apply')}
               </div>
             </button>
           ))}
 
-          <p className="px-1 pt-0.5 text-[9.5px] text-gray-600">{t('aiCaption.hint')}</p>
+          <p className="px-1 pt-0.5 text-[9.5px] text-gray-600">{hint}</p>
         </div>
       )}
     </div>

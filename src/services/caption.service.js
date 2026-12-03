@@ -18,6 +18,7 @@
  *
  * 覆盖的文案类型（kind）：
  *   - song | inspiration | lyrics : 统一的歌曲创作简报（三页面共用）
+ *   - polish                      : 修饰/扩写用户已有的文字（AI 修饰按钮）
  *   - share                        : 发布分享文案（发布工坊的 Caption）
  *   - title                        : 短歌名候选（2~5 字，避免又怪又长）
  *
@@ -536,6 +537,72 @@ function buildSongBrief(rand, isZh, { style = "", seed = "" } = {}) {
  * @param {number} opts.count - 候选数量
  * @returns {string[]} 候选文案列表
  */
+/**
+ * "AI 修饰" 的本地策略组 —— 基于用户已有 seed 从不同维度润色/扩写。
+ *
+ * 每条候选随机选一个维度，把 seed 包进去，产出同主题但更有画面感的句子。
+ * 如果 seed 本身很短（< 5 字），用更激进的扩写模板；
+ * 如果 seed 已有画面感，就做轻量修饰或换视角。
+ *
+ * 维度覆盖：意象 / 情绪 / 视角 / 修辞 / 节奏词
+ */
+const ZH_POLISH_STRATEGIES = [
+  // 加具体意象（让描述"看得见"）
+  (seed, rand) => `${seed} —— 比如${pick(rand, ZH_SCENES)}，${pick(rand, ZH_IMAGERY)}。`,
+  // 加情绪落点
+  (seed, rand) => `${seed}，让${pick(rand, ZH_MOODS)}的人想起${pick(rand, ZH_IMAGERY)}。`,
+  // 换第一人称代入
+  (seed, rand) => `我曾在${pick(rand, ZH_SCENES)}想过${seed}，那感觉像${pick(rand, ZH_IMAGERY)}。`,
+  // 加感官细节（声音/温度/触感）
+  (seed, rand) => `${seed}，还有${pick(rand, ZH_IMAGERY)}的声音，${pick(rand, ZH_MOODS)}得像${pick(rand, ZH_SCENES)}。`,
+  // 比喻/通感修辞
+  (seed, rand) => `${seed}像${pick(rand, ZH_IMAGERY)}，在${pick(rand, ZH_SCENES)}里慢慢${pick(rand, ZH_MOODS)}。`,
+  // 换拟人视角
+  (seed, rand) => `${pick(rand, ZH_IMAGERY)}在${pick(rand, ZH_SCENES)}里听见了${seed}，它也${pick(rand, ZH_MOODS)}了。`,
+  // 加递进节奏（适合歌词）
+  (seed, rand) => `${seed}，先是${pick(rand, ZH_MOODS)}，然后${pick(rand, ZH_MOODS)}，最后${pick(rand, ZH_MOODS)}。`,
+  // 场景 → 情绪 → 落点
+  (seed, rand) => `在${pick(rand, ZH_SCENES)}，我${pick(rand, ZH_MOODS)}地想起${seed}，然后${pick(rand, ZH_ENDINGS)}。`,
+];
+
+const EN_POLISH_STRATEGIES = [
+  (seed, rand) => `${seed} — think ${pick(rand, EN_SCENES)}, and ${pick(rand, EN_IMAGERY)}.`,
+  (seed, rand) => `${seed}, so the ${pick(rand, EN_MOODS)} ones think of ${pick(rand, EN_IMAGERY)}.`,
+  (seed, rand) => `I once stood in ${pick(rand, EN_SCENES)} thinking about ${seed}, felt like ${pick(rand, EN_IMAGERY)}.`,
+  (seed, rand) => `${seed}, with the sound of ${pick(rand, EN_IMAGERY)}, ${pick(rand, EN_MOODS)} in ${pick(rand, EN_SCENES)}.`,
+  (seed, rand) => `${seed} is like ${pick(rand, EN_IMAGERY)}, slowly ${pick(rand, EN_MOODS)} in ${pick(rand, EN_SCENES)}.`,
+  (seed, rand) => `${pick(rand, EN_IMAGERY)} in ${pick(rand, EN_SCENES)} overhears ${seed}, and it ${pick(rand, EN_MOODS)} too.`,
+  (seed, rand) => `${seed} — first ${pick(rand, EN_MOODS)}, then ${pick(rand, EN_MOODS)}, finally ${pick(rand, EN_MOODS)}.`,
+  (seed, rand) => `At ${pick(rand, EN_SCENES)}, I ${pick(rand, EN_MOODS)}ly recall ${seed}, and then ${pick(rand, EN_ENDINGS)}.`,
+];
+
+function buildPolishCaptions(rand, seed, style, isZh) {
+  const trimmed = String(seed || "").trim();
+  // 太短 → 直接返回空（让 AiCaptionButton 显示"请先输入点东西"提示）
+  if (trimmed.length < 3) return [];
+
+  const strategies = isZh ? ZH_POLISH_STRATEGIES : EN_POLISH_STRATEGIES;
+  const shortSeed = trimmed.length < 8;
+  const out = [];
+  const used = new Set();
+
+  for (let i = 0; i < strategies.length * 3 && out.length < 3; i += 1) {
+    let text;
+    if (shortSeed) {
+      // 种子太短，用最激进的扩写模板
+      text = pick(rand, strategies)(trimmed, rand);
+    } else {
+      // 正常修饰
+      text = strategies[i % strategies.length](trimmed, rand);
+    }
+    if (!used.has(text)) {
+      used.add(text);
+      out.push(text);
+    }
+  }
+  return out;
+}
+
 function buildLocalCaptions({
   kind = "song",
   seed = "",
@@ -549,6 +616,11 @@ function buildLocalCaptions({
   const isZh = lang !== "en";
   // 混入 Date.now() 让「换一批」确实产生变化
   const rand = mulberry32(hashSeed(`${kind}|${seed}|${title}|${style}|${Date.now()}`));
+
+  // polish 是「修饰已有文字」，策略与其他 kind 不同——单独处理
+  if (kind === "polish") {
+    return buildPolishCaptions(rand, seed, style, isZh).slice(0, count);
+  }
 
   const out = [];
   const used = new Set();
@@ -662,6 +734,8 @@ async function requestLlmCaptions({ kind, engine, seed, title, style, lang, coun
       song: briefHint,
       inspiration: briefHint,
       lyrics: briefHint,
+      polish:
+        "基于用户提供的文字做修饰/扩写。不要改变原意，保留核心主题，但让它更有画面感——可以加具体意象、情绪词、感官细节、比喻或不同视角。每条候选是一句话，适合做歌曲 prompt 或歌词开头。",
       share: "社交平台发布文案（有故事感，结尾带 3 个话题标签）",
       title: "歌曲标题（2~5 个字，简洁自然，不要生僻词或过长短语）",
     }[kind] || "歌曲相关文案";

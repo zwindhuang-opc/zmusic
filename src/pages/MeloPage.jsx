@@ -1415,6 +1415,13 @@ function MeloPage({ onNavigate }) {
                   style={[...selectedGenres, ...selectedMoods].join(' / ')}
                   onApply={setLyrics}
                 />
+                <AiCaptionButton
+                  kind="polish"
+                  engine="melo"
+                  seed={lyrics}
+                  style={[...selectedGenres, ...selectedMoods].join(' / ')}
+                  onApply={setLyrics}
+                />
                 <span className="text-[10px] text-gray-500">{lyrics.length} 字符</span>
               </div>
             </div>

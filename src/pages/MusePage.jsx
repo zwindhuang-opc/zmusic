@@ -1463,6 +1463,14 @@ function MusePage({ onNavigate }) {
                       onApply={setPrompt}
                       maxLength={200}
                     />
+                    <AiCaptionButton
+                      kind="polish"
+                      engine="muse"
+                      seed={prompt}
+                      style={selectedStyle}
+                      onApply={setPrompt}
+                      maxLength={200}
+                    />
                     <span className="text-[10px] text-gray-500">{prompt.length}/200</span>
                   </div>
                 </div>

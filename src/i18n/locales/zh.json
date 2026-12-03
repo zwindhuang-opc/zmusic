@@ -1431,7 +1431,12 @@
     "empty": "暂时没有候选，点「换一批」试试",
     "apply": "用这句",
     "error": "生成失败，请稍后重试",
-    "hint": "根据当前输入和风格生成，点选即填入"
+    "hint": "根据当前输入和风格生成，点选即填入",
+    "polish_button": "AI 修饰",
+    "polish_title": "AI 帮你润色",
+    "polish_hint": "给已有的文字加画面感、情绪或细节",
+    "polish_empty": "先在上面输入框写点东西，AI 才能帮你修饰",
+    "polish_short_seed": "多写几个字吧，3 字以上效果最好"
   },
   "section_presets": {
     "commercial_jingle": "商业广告",

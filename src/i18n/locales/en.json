@@ -1431,7 +1431,12 @@
     "empty": "No suggestions yet — try Regenerate",
     "apply": "Use this",
     "error": "Generation failed, please retry",
-    "hint": "Based on your input and style; click to insert"
+    "hint": "Based on your input and style; click to insert",
+    "polish_button": "AI Polish",
+    "polish_title": "Let AI enrich it",
+    "polish_hint": "Add imagery, emotion or detail to what you wrote",
+    "polish_empty": "Write something in the box above first — AI can't polish nothing",
+    "polish_short_seed": "A few more words please — 3+ chars works best"
   },
   "section_presets": {
     "commercial_jingle": "Commercial Jingle",
