@@ -555,7 +555,7 @@ function MusePage({ onNavigate }) {
         creativeProcess: {
           thoughts: [],
           snapshot: {},
-          phase: '启动',
+          phase: t('auto.phase_startup'),
           startedAt: new Date().toISOString(),
           engine: 'Muse AI',
         },
@@ -572,9 +572,9 @@ function MusePage({ onNavigate }) {
 
     // 3. Initial welcome + phase thinking
     const startThought = {
-      phase: '启动阶段', time: new Date().toLocaleTimeString(),
+      phase: t('auto.phase_startup'), time: new Date().toLocaleTimeString(),
       step: 'AUTO_INIT',
-      title: '▶️ Muse AI AUTO 模式启动',
+      title: t('auto.startup_title', {engine:'Muse AI'}),
       summary: '打开 Muse AI 官网标签页 → 60 秒构思倒计时 → 生成歌曲',
       detail: '此阶段：\n  • 已自动为你在新标签打开 https://muse.top（无需登录，仅用于查看官网状态）\n  • 接下来 60 秒用于"深度构思"：\n     - 0–10s：确定主题与情感基调\n     - 10–30s：确定曲风、BPM、调性、标题\n     - 30–55s：写歌词 + 发送命令准备\n     - 55–60s：最终检查 + 启动生成\n  • 即便积分不足导致生成失败，整个构思过程都会被记录到「创作构思记录簿」。',
     };
@@ -592,7 +592,7 @@ function MusePage({ onNavigate }) {
 
       if (sec === 50) {
         const thought = {
-          phase: '构思阶段 1/4', time: new Date().toLocaleTimeString(), step: 'THEME_PICK',
+          phase: t('auto.phase_theme'), time: new Date().toLocaleTimeString(), step: 'THEME_PICK',
           title: '🎯 确定主题与情感基调',
           summary: '正在 UnicornAgent 主题词库中抽取灵感种子…',
           detail: '遍历主题词库（love, loneliness, dreams, nostalgia…）+ 风格词库，组合候选情感搭配。\n当前倒计时：50s → 40s 完成主题。',
@@ -603,7 +603,7 @@ function MusePage({ onNavigate }) {
         const draftId = autoDraftHistoryIdRef.current;
         if (draftId) {
           updateHistory(draftId, {
-            creativeProcess: { thoughts: [thought], snapshot: autoCreativeSnapshotRef.current, phase: '主题抽取', updatedAt: new Date().toISOString(), engine: 'Muse AI' },
+            creativeProcess: { thoughts: [thought], snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_theme_only'), updatedAt: new Date().toISOString(), engine: 'Muse AI' },
             title: '🎨 Muse AI AUTO 创作中 - 主题确定中...',
           });
         }
@@ -639,7 +639,7 @@ function MusePage({ onNavigate }) {
         };
         const strategyLabel = effStrategy ? (isZh ? effStrategy.name?.zh : effStrategy.name?.en || effStrategy.id) : '';
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 2/4', time: new Date().toLocaleTimeString(), step: 'STYLE_TITLE',
+          phase: t('auto.phase_style'), time: new Date().toLocaleTimeString(), step: 'STYLE_TITLE',
           title: '🎨 确定风格、标题、BPM & 调性' + (effStrategy ? ` · 预设: ${strategyLabel}` : ''),
           summary: `主题：${autoCreativeSnapshotRef.current.theme} ｜ 风格：${autoCreativeSnapshotRef.current.style} ｜ 标题：${autoCreativeSnapshotRef.current.title}` + (autoCreativeSnapshotRef.current.bpm ? ` ｜ 预设BPM: ${autoCreativeSnapshotRef.current.bpm}` : ''),
           detail: `主题种子：${autoCreativeSnapshotRef.current.theme} (情感方向: ${themeStyle.style})\n选定风格：${autoCreativeSnapshotRef.current.style}\n标题：${autoCreativeSnapshotRef.current.title}` + (effStrategy ? `\n🎯 创作策略: ${strategyLabel} — ${isZh ? effStrategy.description?.zh : effStrategy.description?.en || ''}` : '') + `\n下一步：20s 内完成 BPM 抽取 + 歌词创作。`,
@@ -650,7 +650,7 @@ function MusePage({ onNavigate }) {
           updateHistory(draftId2, {
             title: `🎨 ${title} - Muse AI AUTO 创作中`,
             style,
-            creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '风格与标题', updatedAt: new Date().toISOString(), engine: 'Muse AI' },
+            creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_style_only'), updatedAt: new Date().toISOString(), engine: 'Muse AI' },
           });
         }
       } else if (sec === 20) {
@@ -665,7 +665,7 @@ function MusePage({ onNavigate }) {
           lyrics: promptPreview,
         };
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 3/4', time: new Date().toLocaleTimeString(), step: 'LYRICS_DRAFT',
+          phase: t('auto.phase_lyrics'), time: new Date().toLocaleTimeString(), step: 'LYRICS_DRAFT',
           title: '✍️ 歌词草稿 + 生成命令',
           summary: `BPM=${bpm} ｜ Key=${key} ｜ 生成命令共 ${promptPreview.length} 字`,
           detail: `BPM：${bpm}\n调性：${key}\n生成命令/歌词预览：\n${promptPreview.substring(0, 240)}${promptPreview.length > 240 ? '…' : ''}`,
@@ -676,12 +676,12 @@ function MusePage({ onNavigate }) {
           updateHistory(draftId3, {
             lyrics: promptPreview,
             prompt: promptPreview,
-            creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '歌词与命令', updatedAt: new Date().toISOString(), engine: 'Muse AI' },
+            creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_lyrics_only'), updatedAt: new Date().toISOString(), engine: 'Muse AI' },
           });
         }
       } else if (sec === 5) {
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 4/4', time: new Date().toLocaleTimeString(), step: 'FINAL_CHECK',
+          phase: t('auto.phase_final'), time: new Date().toLocaleTimeString(), step: 'FINAL_CHECK',
           title: '✅ 最终检查 — 5 秒后提交生成',
           summary: '参数快照已锁定，5 秒后调用 API 开始生成',
           detail: `当前快照：${JSON.stringify(autoCreativeSnapshotRef.current || {}, null, 2).substring(0, 500)}\n即使积分不足导致 API 失败，以上完整构思记录也会一并写入「创作构思记录簿」与生成历史。`,
@@ -695,7 +695,7 @@ function MusePage({ onNavigate }) {
             lyrics: snap.lyrics || snap.command || '',
             prompt: snap.command || '',
             style: snap.style || '',
-            creativeProcess: { snapshot: snap, phase: '最终检查', updatedAt: new Date().toISOString(), engine: 'Muse AI' },
+            creativeProcess: { snapshot: snap, phase: t('auto.phase_final_only'), updatedAt: new Date().toISOString(), engine: 'Muse AI' },
           });
         }
       } else if (sec <= 0) {
@@ -705,7 +705,7 @@ function MusePage({ onNavigate }) {
         setAutoCountdownActive(false);
         setAutoCountdownSec(0);
         setAutoThoughts(prev => [...prev, {
-          phase: '生成阶段', time: new Date().toLocaleTimeString(), step: 'TRIGGER',
+          phase: t('auto.phase_generating'), time: new Date().toLocaleTimeString(), step: 'TRIGGER',
           title: '🚀 倒计时结束 — 正式触发 Muse AI 生成',
           summary: '提交随机化参数 + 创作命令 → API',
           detail: '调用链：randomizeMuseInputs() → generateCreativeThought() → handleGenerateRef.current(true)',
@@ -755,7 +755,7 @@ function MusePage({ onNavigate }) {
           lyrics: snap.lyrics || snap.command || '',
           prompt: snap.command || '',
           style: snap.style || '',
-          creativeProcess: { snapshot: snap, phase: '已停止', stoppedAt: new Date().toISOString(), engine: 'Muse AI' },
+          creativeProcess: { snapshot: snap, phase: t('auto.phase_stopped'), stoppedAt: new Date().toISOString(), engine: 'Muse AI' },
         });
         autoDraftHistoryIdRef.current = null;
       }

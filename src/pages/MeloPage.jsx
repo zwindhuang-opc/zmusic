@@ -489,7 +489,7 @@ function MeloPage({ onNavigate }) {
         imageUrl: '',
         duration: 0,
         style: '',
-        creativeProcess: { thoughts: [], snapshot: {}, phase: '启动', startedAt: new Date().toISOString(), engine: 'Melo AI' },
+        creativeProcess: { thoughts: [], snapshot: {}, phase: t('auto.phase_startup'), startedAt: new Date().toISOString(), engine: 'Melo AI' },
       });
       autoDraftHistoryIdRef.current = draft.id;
     } catch (e) {
@@ -502,9 +502,9 @@ function MeloPage({ onNavigate }) {
 
     // 3. Initial welcome + phase thinking
     const startThought = {
-      phase: '启动阶段', time: new Date().toLocaleTimeString(),
+      phase: t('auto.phase_startup'), time: new Date().toLocaleTimeString(),
       step: 'AUTO_INIT',
-      title: '▶️ Melo AI AUTO 模式启动',
+      title: t('auto.startup_title', {engine:'Melo AI'}),
       summary: '打开 Melo AI 官网标签页 → 60 秒构思倒计时 → 生成歌曲',
       detail: '此阶段：\n  • 已自动为你在新标签打开 https://h.51melo.com/pages/mine/index（无需登录）\n  • 接下来 60 秒用于"深度构思"：\n     - 0–10s：确定主题与情感基调\n     - 10–30s：确定风格分类、BPM、调性、标题\n     - 30–55s：全曲歌词（主歌+副歌+桥段）+ 生成命令\n     - 55–60s：最终检查 + 启动生成\n  • 即便积分不足导致生成失败，整个构思过程都会被记录到「创作构思记录簿」。',
     };
@@ -522,13 +522,13 @@ function MeloPage({ onNavigate }) {
 
       if (sec === 50) {
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 1/4', time: new Date().toLocaleTimeString(), step: 'THEME_PICK',
+          phase: t('auto.phase_theme'), time: new Date().toLocaleTimeString(), step: 'THEME_PICK',
           title: '🎯 确定主题与情感基调',
           summary: '从 UnicornAgent 20 个主题种子里抽取灵感…',
           detail: '主题候选池：love, loneliness, dreams, freedom, healing, nostalgia, adventure…\n倒计时 50→40s 确定主题。',
         }]);
         const d1 = autoDraftHistoryIdRef.current;
-        if (d1) updateHistory(d1, { creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '主题抽取', updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
+        if (d1) updateHistory(d1, { creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_theme_only'), updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
       } else if (sec === 40) {
         const themeStyle = pickRandomThemeStyle();
         // Apply strategy preset: defaults first, then override with explicit picks
@@ -560,13 +560,13 @@ function MeloPage({ onNavigate }) {
         const finalGenres = withStrategy.genres || genreList;
         const finalMoods = withStrategy.moods || moodList;
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 2/4', time: new Date().toLocaleTimeString(), step: 'STYLE_TITLE',
+          phase: t('auto.phase_style'), time: new Date().toLocaleTimeString(), step: 'STYLE_TITLE',
           title: '🎨 确定曲风、标题、BPM & 调性' + (strat ? ` · 预设: ${stratLabel}` : ''),
           summary: `主题：${withStrategy.theme} ｜ 曲风：${finalGenres.join(' / ')} ｜ 情绪：${finalMoods.join(' / ')} ｜ 标题：${withStrategy.title}` + (withStrategy.bpm ? ` ｜ 预设BPM: ${withStrategy.bpm}` : ''),
           detail: `主题种子：${withStrategy.theme} (情感方向: ${themeStyle.style})\n曲风标签：${finalGenres.join(' , ')}\n情绪标签：${finalMoods.join(' , ')}\n标题：${withStrategy.title}` + (strat ? `\n🎯 创作策略: ${stratLabel} — ${isZh ? strat.description?.zh : strat.description?.en || ''}` : '') + `\n下一步：20s 内完成 BPM/调性 + 全曲歌词创作。`,
         }]);
         const d2 = autoDraftHistoryIdRef.current;
-        if (d2) updateHistory(d2, { title: `🎧 ${withStrategy.title} - Melo AI AUTO 创作中`, style: withStrategy.style, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '风格与标题', updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
+        if (d2) updateHistory(d2, { title: `🎧 ${withStrategy.title} - Melo AI AUTO 创作中`, style: withStrategy.style, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_style_only'), updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
       } else if (sec === 20) {
         const snap = autoCreativeSnapshotRef.current || {};
         const bpm = 90 + Math.floor(Math.random() * 70);
@@ -577,16 +577,16 @@ function MeloPage({ onNavigate }) {
           ...snap, bpm, key, lyrics, command: lyrics,
         };
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 3/4', time: new Date().toLocaleTimeString(), step: 'LYRICS_DRAFT',
+          phase: t('auto.phase_lyrics'), time: new Date().toLocaleTimeString(), step: 'LYRICS_DRAFT',
           title: '✍️ 全曲歌词创作（主歌 + 副歌 + 桥段）',
           summary: `BPM=${bpm} ｜ Key=${key} ｜ 歌词共 ${lyrics.length} 字`,
           detail: `BPM：${bpm}\n调性：${key}\n歌词预览（开头 240 字）：\n${lyrics.substring(0, 240)}…`,
         }]);
         const d3 = autoDraftHistoryIdRef.current;
-        if (d3) updateHistory(d3, { lyrics, prompt: lyrics, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '歌词与命令', updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
+        if (d3) updateHistory(d3, { lyrics, prompt: lyrics, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_lyrics_only'), updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
       } else if (sec === 5) {
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 4/4', time: new Date().toLocaleTimeString(), step: 'FINAL_CHECK',
+          phase: t('auto.phase_final'), time: new Date().toLocaleTimeString(), step: 'FINAL_CHECK',
           title: '✅ 最终检查 — 5 秒后提交生成',
           summary: '参数快照已锁定，5 秒后调用 Melo API',
           detail: `快照：${JSON.stringify(autoCreativeSnapshotRef.current || {}, null, 2).substring(0, 500)}\n即便 API 失败（如积分不足），以上完整构思仍会写入「创作构思记录簿」。`,
@@ -594,7 +594,7 @@ function MeloPage({ onNavigate }) {
         const d4 = autoDraftHistoryIdRef.current;
         if (d4) {
           const snap = autoCreativeSnapshotRef.current || {};
-          updateHistory(d4, { title: `🎧 ${snap.title || '未命名'} - Melo AI AUTO 准备生成`, lyrics: snap.lyrics || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: '最终检查', updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
+          updateHistory(d4, { title: `🎧 ${snap.title || '未命名'} - Melo AI AUTO 准备生成`, lyrics: snap.lyrics || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: t('auto.phase_final_only'), updatedAt: new Date().toISOString(), engine: 'Melo AI' } });
         }
       } else if (sec <= 0) {
         clearInterval(autoCountdownIntervalRef.current);
@@ -602,7 +602,7 @@ function MeloPage({ onNavigate }) {
         setAutoCountdownActive(false);
         setAutoCountdownSec(0);
         setAutoThoughts(prev => [...prev, {
-          phase: '生成阶段', time: new Date().toLocaleTimeString(), step: 'TRIGGER',
+          phase: t('auto.phase_generating'), time: new Date().toLocaleTimeString(), step: 'TRIGGER',
           title: '🚀 倒计时结束 — 正式触发 Melo AI 生成',
           summary: '提交随机化参数 + 歌词 → Melo API',
           detail: '调用链：randomizeMeloInputs() → generateCreativeThought() → handleGenerateRef.current(true)',
@@ -644,7 +644,7 @@ function MeloPage({ onNavigate }) {
       const draftId = autoDraftHistoryIdRef.current;
       if (draftId) {
         const snap = autoCreativeSnapshotRef.current || {};
-        updateHistory(draftId, { status: 'stopped', title: `⏹️ ${snap.title || '未命名'} - AUTO 已停止`, lyrics: snap.lyrics || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: '已停止', stoppedAt: new Date().toISOString(), engine: 'Melo AI' } });
+        updateHistory(draftId, { status: 'stopped', title: `⏹️ ${snap.title || '未命名'} - AUTO 已停止`, lyrics: snap.lyrics || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: t('auto.phase_stopped'), stoppedAt: new Date().toISOString(), engine: 'Melo AI' } });
         autoDraftHistoryIdRef.current = null;
       }
       showToast?.('AUTO 停止中 — 完成当前歌曲后将不再生成下一首', 'info');

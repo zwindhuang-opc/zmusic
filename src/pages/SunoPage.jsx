@@ -373,7 +373,7 @@ function SunoPage({ onNavigate }) {
         imageUrl: '',
         duration: 0,
         style: '',
-        creativeProcess: { thoughts: [], snapshot: {}, phase: '启动', startedAt: new Date().toISOString(), engine: 'Suno AI' },
+        creativeProcess: { thoughts: [], snapshot: {}, phase: t('auto.phase_startup'), startedAt: new Date().toISOString(), engine: 'Suno AI' },
       });
       autoDraftHistoryIdRef.current = draft.id;
     } catch (e) {
@@ -386,9 +386,9 @@ function SunoPage({ onNavigate }) {
 
     // 3. Initial welcome + phase thinking
     const startThought = {
-      phase: '启动阶段', time: new Date().toLocaleTimeString(),
+      phase: t('auto.phase_startup'), time: new Date().toLocaleTimeString(),
       step: 'AUTO_INIT',
-      title: '▶️ Suno AI AUTO 模式启动',
+      title: t('auto.startup_title', {engine:'Suno AI'}),
       summary: '打开 Suno AI 官网标签页 → 60 秒构思倒计时 → 生成歌曲',
       detail: '此阶段：\n  • 已自动为你在新标签打开 https://suno.cn（无需登录，仅用于查看官网状态）\n  • 接下来 60 秒用于"深度构思"：\n     - 0–10s：确定主题与情感基调\n     - 10–30s：确定曲风标签、BPM、调性、标题\n     - 30–55s：歌词/Prompt 创作 + 发送命令准备\n     - 55–60s：最终检查 + 启动生成\n  • 即便积分不足导致生成失败，整个构思过程都会被记录到「创作构思记录簿」。',
     };
@@ -406,13 +406,13 @@ function SunoPage({ onNavigate }) {
 
       if (sec === 50) {
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 1/4', time: new Date().toLocaleTimeString(), step: 'THEME_PICK',
+          phase: t('auto.phase_theme'), time: new Date().toLocaleTimeString(), step: 'THEME_PICK',
           title: '🎯 确定主题与情感基调',
           summary: '正在 UnicornAgent 主题词库中抽取灵感种子…',
           detail: '遍历主题词库（love, dreams, nostalgia…）+ 风格组合。\n倒计时 50→40s 完成主题。',
         }]);
         const d1 = autoDraftHistoryIdRef.current;
-        if (d1) updateHistory(d1, { creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '主题抽取', updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
+        if (d1) updateHistory(d1, { creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_theme_only'), updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
       } else if (sec === 40) {
         const themeStyle = pickRandomThemeStyle();
         // Apply strategy preset: defaults first, then override with explicit random picks
@@ -439,13 +439,13 @@ function SunoPage({ onNavigate }) {
         autoCreativeSnapshotRef.current = withStrategy;
         const stratLabel = strat ? (isZh ? strat.name?.zh : strat.name?.en || strat.id) : '';
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 2/4', time: new Date().toLocaleTimeString(), step: 'STYLE_TITLE',
+          phase: t('auto.phase_style'), time: new Date().toLocaleTimeString(), step: 'STYLE_TITLE',
           title: '🎨 确定风格、标题、BPM & 调性' + (strat ? ` · 预设: ${stratLabel}` : ''),
           summary: `主题：${themeStyle.theme} ｜ 风格：${withStrategy.style} ｜ 标题：${withStrategy.title}` + (withStrategy.bpm ? ` ｜ 预设BPM: ${withStrategy.bpm}` : ''),
           detail: `主题种子：${themeStyle.theme} (情感方向: ${themeStyle.style})\n风格标签：${withStrategy.style}\n标题：${withStrategy.title}` + (strat ? `\n🎯 创作策略: ${stratLabel} — ${isZh ? strat.description?.zh : strat.description?.en || ''}` : '') + `\n下一步：20s 内完成 BPM/调性 抽取 + 歌词创作。`,
         }]);
         const d2 = autoDraftHistoryIdRef.current;
-        if (d2) updateHistory(d2, { title: `🎵 ${withStrategy.title} - Suno AI AUTO 创作中`, style: withStrategy.style, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '风格与标题', updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
+        if (d2) updateHistory(d2, { title: `🎵 ${withStrategy.title} - Suno AI AUTO 创作中`, style: withStrategy.style, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_style_only'), updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
       } else if (sec === 20) {
         const snap = autoCreativeSnapshotRef.current || {};
         const bpm = 90 + Math.floor(Math.random() * 70);
@@ -462,16 +462,16 @@ function SunoPage({ onNavigate }) {
           autoCreativeSnapshotRef.current = { ...snap, bpm, key, mode: 'prompt', lyrics: '', command: snippet };
         }
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 3/4', time: new Date().toLocaleTimeString(), step: 'LYRICS_DRAFT',
+          phase: t('auto.phase_lyrics'), time: new Date().toLocaleTimeString(), step: 'LYRICS_DRAFT',
           title: useLyrics ? '✍️ 歌词创作（Lyrics 模式）' : '✍️ Prompt 创作（描述模式）',
           summary: `BPM=${bpm} ｜ Key=${key} ｜ 内容共 ${snippet.length} 字`,
           detail: `模式：${useLyrics ? '歌词模式' : 'Prompt模式'}\nBPM：${bpm}\n调性：${key}\n内容预览：\n${snippet.substring(0, 240)}${snippet.length > 240 ? '…' : ''}`,
         }]);
         const d3 = autoDraftHistoryIdRef.current;
-        if (d3) updateHistory(d3, { lyrics: snippet, prompt: snippet, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: '歌词与命令', updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
+        if (d3) updateHistory(d3, { lyrics: snippet, prompt: snippet, creativeProcess: { snapshot: autoCreativeSnapshotRef.current, phase: t('auto.phase_lyrics_only'), updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
       } else if (sec === 5) {
         setAutoThoughts(prev => [...prev, {
-          phase: '构思阶段 4/4', time: new Date().toLocaleTimeString(), step: 'FINAL_CHECK',
+          phase: t('auto.phase_final'), time: new Date().toLocaleTimeString(), step: 'FINAL_CHECK',
           title: '✅ 最终检查 — 5 秒后提交生成',
           summary: '参数快照已锁定，5 秒后调用 Suno API',
           detail: `快照：${JSON.stringify(autoCreativeSnapshotRef.current || {}, null, 2).substring(0, 500)}\n即便 API 失败（如积分不足），以上完整构思记录仍会写入「创作构思记录簿」。`,
@@ -479,7 +479,7 @@ function SunoPage({ onNavigate }) {
         const d4 = autoDraftHistoryIdRef.current;
         if (d4) {
           const snap = autoCreativeSnapshotRef.current || {};
-          updateHistory(d4, { title: `🎵 ${snap.title || '未命名'} - Suno AI AUTO 准备生成`, lyrics: snap.lyrics || snap.command || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: '最终检查', updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
+          updateHistory(d4, { title: `🎵 ${snap.title || '未命名'} - Suno AI AUTO 准备生成`, lyrics: snap.lyrics || snap.command || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: t('auto.phase_final_only'), updatedAt: new Date().toISOString(), engine: 'Suno AI' } });
         }
       } else if (sec <= 0) {
         clearInterval(autoCountdownIntervalRef.current);
@@ -487,7 +487,7 @@ function SunoPage({ onNavigate }) {
         setAutoCountdownActive(false);
         setAutoCountdownSec(0);
         setAutoThoughts(prev => [...prev, {
-          phase: '生成阶段', time: new Date().toLocaleTimeString(), step: 'TRIGGER',
+          phase: t('auto.phase_generating'), time: new Date().toLocaleTimeString(), step: 'TRIGGER',
           title: '🚀 倒计时结束 — 正式触发 Suno AI 生成',
           summary: '提交随机化参数 + 创作命令 → Suno API',
           detail: '调用链：randomizeSunoInputs() → generateCreativeThought() → handleGenerateRef.current(true)',
@@ -529,7 +529,7 @@ function SunoPage({ onNavigate }) {
       const draftId = autoDraftHistoryIdRef.current;
       if (draftId) {
         const snap = autoCreativeSnapshotRef.current || {};
-        updateHistory(draftId, { status: 'stopped', title: `⏹️ ${snap.title || '未命名'} - AUTO 已停止`, lyrics: snap.lyrics || snap.command || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: '已停止', stoppedAt: new Date().toISOString(), engine: 'Suno AI' } });
+        updateHistory(draftId, { status: 'stopped', title: `⏹️ ${snap.title || '未命名'} - AUTO 已停止`, lyrics: snap.lyrics || snap.command || '', prompt: snap.command || '', style: snap.style || '', creativeProcess: { snapshot: snap, phase: t('auto.phase_stopped'), stoppedAt: new Date().toISOString(), engine: 'Suno AI' } });
         autoDraftHistoryIdRef.current = null;
       }
       showToast?.('AUTO 停止中 — 完成当前歌曲后将不再生成下一首', 'info');
