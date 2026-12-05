@@ -28,12 +28,21 @@ export default function PersistentAudioPlayer() {
 
   const [expanded, setExpanded] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
-  const [visualBars] = useState(() =>
+  const [visualHeights, setVisualHeights] = useState(() =>
     Array.from({ length: 24 }, () => 20 + Math.random() * 80)
   );
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
+
+  // Animated visualizer — pulse bar heights while playing
+  useEffect(() => {
+    if (!mounted || !isPlaying) return;
+    const interval = setInterval(() => {
+      setVisualHeights(Array.from({ length: 24 }, () => 25 + Math.random() * 75));
+    }, 140);
+    return () => clearInterval(interval);
+  }, [isPlaying, mounted]);
 
   const songsWithAudio = useMemo(() => {
     if (!mounted) return [];
@@ -63,9 +72,17 @@ export default function PersistentAudioPlayer() {
   const url = currentSong?.audioUrl || currentSong?.audio_url || currentSong?.result?.audioUrl || '';
   const title = currentSong?.title || currentSong?.creativeProcess?.snapshot?.title ||
     t('player.untitled_song');
-  const engine = (currentSong?.engine || currentSong?.creativeProcess?.engine || 'ZMusic').toString();
+  const engineRaw = (currentSong?.engine || currentSong?.creativeProcess?.engine || 'zmusic').toString().toLowerCase();
   const cover = currentSong?.cover_data || currentSong?.coverUrl || currentSong?.imageUrl ||
     currentSong?.creativeProcess?.imageUrl || '';
+
+  // Engine brand color map
+  const engineBadge = {
+    muse:    { label: 'Muse',   dot: 'bg-cyan-400/80',       text: 'text-cyan-300',       ring: 'ring-cyan-400/30' },
+    suno:    { label: 'Suno',   dot: 'bg-amber-400/80',      text: 'text-amber-300',      ring: 'ring-amber-400/30' },
+    melo:    { label: 'Melo',   dot: 'bg-emerald-400/80',    text: 'text-emerald-300',    ring: 'ring-emerald-400/30' },
+    zmusic:  { label: 'ZMusic', dot: 'bg-fuchsia-400/80',    text: 'text-fuchsia-300',    ring: 'ring-fuchsia-400/30' },
+  }[engineRaw] ?? { label: engineRaw, dot: 'bg-gray-400/80', text: 'text-gray-300', ring: 'ring-white/10' };
 
   const toggleMute = () => setVolume(volume > 0 ? 0 : 0.8);
 
@@ -139,8 +156,12 @@ export default function PersistentAudioPlayer() {
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] md:text-xs text-fuchsia-400 font-semibold uppercase tracking-wide truncate">
-                  {L.now_playing} · {engine}
+                <div className="flex items-center gap-1.5 text-[11px] md:text-xs font-medium">
+                  <span className="text-gray-500">{L.now_playing}</span>
+                  <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-white/5 ring-1 ${engineBadge.ring} ${engineBadge.text} font-semibold`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${engineBadge.dot}`} />
+                    {engineBadge.label}
+                  </span>
                 </div>
                 <div className="text-sm md:text-[15px] font-bold text-white truncate leading-tight">
                   {title}
@@ -171,20 +192,16 @@ export default function PersistentAudioPlayer() {
               </button>
             </div>
 
-            <div className="hidden md:flex items-center gap-3 w-64">
+            <div className="hidden md:flex items-center gap-2 w-64">
               <span className="text-[10px] text-gray-500 tabular-nums w-10 text-right">
                 {formatTime(currentTime)}
               </span>
-              <input
-                type="range"
-                min={0}
-                max={duration || 0}
-                step={0.1}
-                value={currentTime}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => seek(Number(e.target.value))}
-                className="flex-1 accent-fuchsia-500 h-1"
-              />
+              <div className="flex-1 h-1 rounded-full bg-white/5 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-fuchsia-500 via-pink-500 to-violet-500 transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
               <span className="text-[10px] text-gray-500 tabular-nums w-10">
                 {formatTime(duration)}
               </span>
@@ -263,21 +280,23 @@ export default function PersistentAudioPlayer() {
                     </div>
                   )}
                   <div className="md:mt-3 min-w-0">
-                    <div className="text-xs text-fuchsia-400 font-semibold">{engine}</div>
+                    <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 ring-1 ${engineBadge.ring} ${engineBadge.text} text-xs font-semibold`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${engineBadge.dot}`} />
+                      {engineBadge.label}
+                    </div>
                     <div className="text-base md:text-lg font-bold text-white leading-snug line-clamp-2">{title}</div>
                   </div>
                 </div>
 
                 <div className="space-y-3">
                   <div className="flex items-end justify-center h-16 gap-1 px-2 py-3 rounded-xl bg-black/30 border border-white/5 overflow-hidden">
-                    {visualBars.map((h, i) => (
+                    {visualHeights.map((h, i) => (
                       <div
                         key={i}
-                        className={`w-1.5 rounded-t-sm bg-gradient-to-t from-fuchsia-600 via-pink-500 to-violet-400 ${isPlaying ? 'animate-pulse' : ''}`}
+                        className={`w-1.5 rounded-t-sm bg-gradient-to-t from-fuchsia-600 via-pink-500 to-violet-400 ${isPlaying ? '' : 'opacity-40'}`}
                         style={{
-                          height: `${isPlaying ? 30 + Math.random() * 70 : h * 0.4}%`,
-                          animationDelay: `${i * 40}ms`,
-                          transition: 'height 0.4s ease',
+                          height: `${isPlaying ? h : h * 0.35}%`,
+                          transition: 'height 0.12s ease-out',
                         }}
                       />
                     ))}
