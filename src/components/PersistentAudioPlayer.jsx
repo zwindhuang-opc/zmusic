@@ -18,8 +18,8 @@ function formatTime(sec) {
 export default function PersistentAudioPlayer() {
   const {
     currentSong, currentIndex, playlist, isPlaying, currentTime, duration, volume,
-    shuffle, repeat,
-    play, pause, togglePlay, seek, enqueue, playNext, playPrev,
+    shuffle, repeat, playbackRate, setPlaybackRate,
+    play, pause, togglePlay, seek, enqueue, playNext, playPrev, clear,
     toggleShuffle, toggleRepeat, setVolume, removeFromQueue,
   } = usePlayer();
   const { history } = useGeneration();
@@ -33,7 +33,29 @@ export default function PersistentAudioPlayer() {
   );
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => { setMounted(true); }, []);
+  // Restore volume from localStorage on mount
+  useEffect(() => {
+    setMounted(true);
+    try {
+      const savedVol = localStorage.getItem('zmusic:volume');
+      if (savedVol) {
+        const v = Math.max(0, Math.min(1, parseFloat(savedVol)));
+        if (!isNaN(v) && v !== volume) setVolume(v);
+      }
+      const savedRate = localStorage.getItem('zmusic:playbackRate');
+      if (savedRate) setPlaybackRate(parseFloat(savedRate) || 1);
+    } catch {}
+  }, []);
+
+  // Persist volume & playbackRate to localStorage
+  useEffect(() => {
+    if (mounted) {
+      try {
+        localStorage.setItem('zmusic:volume', String(volume));
+        localStorage.setItem('zmusic:playbackRate', String(playbackRate));
+      } catch {}
+    }
+  }, [volume, playbackRate, mounted]);
 
   // Animated visualizer — pulse bar heights while playing
   useEffect(() => {
@@ -140,18 +162,28 @@ export default function PersistentAudioPlayer() {
   return (
     <>
       <div
-        className="fixed bottom-0 left-0 right-0 z-[9998] bg-black/40 backdrop-blur-xl border-t border-white/10"
-        style={{ boxShadow: '0 -4px 30px rgba(236,72,153,0.15)' }}
-      >
-        <div className="h-0.5 w-full bg-white/5">
-          <div
-            className="h-full bg-gradient-to-r from-fuchsia-500 via-pink-500 to-violet-500 transition-all duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
+        className="fixed bottom-0 left-0 right-0 z-[9998] bg-black/50 backdrop-blur-xl border-t border-white/10 overflow-hidden"
+      style={{ boxShadow: '0 -4px 30px rgba(236,72,153,0.15)' }}
+    >
+      {/* Ambient glow — only active while playing */}
+      {isPlaying && (
         <div
-          className="relative max-w-7xl mx-auto"
+          className="absolute inset-0 -z-10 pointer-events-none animate-glow"
+          style={{
+            background: 'radial-gradient(ellipse at 50% 0%, rgba(236,72,153,0.35), transparent 60%), radial-gradient(ellipse at 20% 100%, rgba(139,92,246,0.25), transparent 50%), radial-gradient(ellipse at 80% 100%, rgba(34,211,238,0.18), transparent 50%)',
+          }}
+        />
+      )}
+
+      <div className="h-0.5 w-full bg-white/5">
+        <div
+          className="h-full bg-gradient-to-r from-fuchsia-500 via-pink-500 to-violet-500 transition-all duration-300"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+
+      <div
+        className="relative max-w-7xl mx-auto"
           onClick={(e) => {
             if (e.target.closest('button') || e.target.closest('input')) return;
             if (!expanded) setExpanded(true);
@@ -159,16 +191,33 @@ export default function PersistentAudioPlayer() {
         >
           <div className="h-14 md:h-16 flex items-center gap-2 md:gap-4 px-2 md:px-4">
             <div className="flex items-center gap-2 md:gap-3 flex-1 min-w-0">
+              {/* Vinyl-style cover — rotates while playing */}
               <div className="relative flex-shrink-0">
                 {cover ? (
-                  <img
-                    src={cover}
-                    alt=""
-                    className="w-10 h-10 md:w-12 md:h-12 rounded-lg object-cover border border-white/10 shadow-lg"
-                  />
+                  <div
+                    className={`relative w-10 h-10 md:w-12 md:h-12 rounded-full overflow-hidden border-2 border-white/20 shadow-lg ${isPlaying ? 'animate-spin-slow' : ''}`}
+                    style={{ boxShadow: '0 0 0 2px rgba(0,0,0,0.6), 0 4px 14px rgba(0,0,0,0.5)' }}
+                  >
+                    <img src={cover} alt="" className="w-full h-full object-cover" />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="w-2 h-2 rounded-full bg-black/80 border border-white/30" />
+                    </div>
+                  </div>
                 ) : (
-                  <div className="w-10 h-10 md:w-12 md:h-12 rounded-lg bg-gradient-to-br from-fuchsia-500 to-violet-600 flex items-center justify-center border border-white/10 shadow-lg">
-                    <Music className="w-5 h-5 text-white/80" />
+                  <div className={`w-10 h-10 md:w-12 md:h-12 rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 flex items-center justify-center border-2 border-white/20 shadow-lg ${isPlaying ? 'animate-spin-slow' : ''}`}>
+                    <Music className="w-4 h-4 md:w-5 md:h-5 text-white/90" />
+                  </div>
+                )}
+                {/* Mini visualizer — 6 bars, shows only while playing */}
+                {isPlaying && (
+                  <div className="absolute -right-1 top-1/2 -translate-y-1/2 flex items-end gap-[2px] h-4">
+                    {[0,1,2,3,4,5].map(i => (
+                      <div
+                        key={i}
+                        className="w-[2px] rounded-full bg-gradient-to-t from-fuchsia-400 to-pink-300 animate-bar-dance"
+                        style={{ height: '100%', animationDelay: `${i * 90}ms` }}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
@@ -244,6 +293,19 @@ export default function PersistentAudioPlayer() {
             </div>
 
             <div className="flex items-center gap-1">
+              {/* Playback speed — cycles 0.5 → 1 → 1.25 → 1.5 → 0.5 */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const rates = [0.5, 1, 1.25, 1.5];
+                  const idx = rates.indexOf(playbackRate);
+                  setPlaybackRate(rates[(idx + 1) % rates.length]);
+                }}
+                className={`px-1.5 md:px-2 py-1 rounded-lg text-[10px] md:text-[11px] font-bold tabular-nums transition-colors ${playbackRate !== 1 ? 'text-cyan-300 bg-cyan-500/15' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}
+                title={isZh ? '播放速度' : 'Playback speed'}
+              >
+                {playbackRate}x
+              </button>
               <button
                 onClick={(e) => { e.stopPropagation(); toggleShuffle(); }}
                 className={`p-1.5 md:p-2 rounded-lg transition-colors ${shuffle ? 'text-fuchsia-400 bg-fuchsia-500/15' : 'text-gray-400 hover:text-white hover:bg-white/10'
@@ -286,13 +348,17 @@ export default function PersistentAudioPlayer() {
               <div className="grid md:grid-cols-[220px,1fr,260px] gap-4 md:gap-6 items-start">
                 <div className="flex md:flex-col items-center md:items-start gap-3">
                   {cover ? (
-                    <img
-                      src={cover}
-                      alt=""
-                      className="w-20 h-20 md:w-44 md:h-44 rounded-xl object-cover border border-white/10 shadow-2xl"
-                    />
+                    <div className={`relative w-20 h-20 md:w-44 md:h-44 rounded-full overflow-hidden border-4 border-black/40 shadow-2xl ${isPlaying ? 'animate-spin-slow' : ''}`}>
+                      <img src={cover} alt="" className="w-full h-full object-cover" />
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="w-4 h-4 md:w-6 md:h-6 rounded-full bg-black/90 border border-white/40" />
+                      </div>
+                      {/* vinyl grooves overlay */}
+                      <div className="absolute inset-0 rounded-full pointer-events-none"
+                        style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.05), inset 0 0 0 8px rgba(0,0,0,0.3)' }} />
+                    </div>
                   ) : (
-                    <div className="w-20 h-20 md:w-44 md:h-44 rounded-xl bg-gradient-to-br from-fuchsia-500 via-pink-500 to-violet-600 flex items-center justify-center border border-white/10 shadow-2xl">
+                    <div className={`w-20 h-20 md:w-44 md:h-44 rounded-full bg-gradient-to-br from-fuchsia-500 via-pink-500 to-violet-600 flex items-center justify-center border-4 border-black/40 shadow-2xl ${isPlaying ? 'animate-spin-slow' : ''}`}>
                       <Music className="w-8 h-8 md:w-16 md:h-16 text-white/80" />
                     </div>
                   )}
@@ -364,18 +430,40 @@ export default function PersistentAudioPlayer() {
                           {isZh ? '歌词' : 'Lyrics'}
                         </span>
                       </div>
-                      <div className="h-24 overflow-y-auto px-3 py-2 text-[11px] md:text-xs text-gray-300 leading-relaxed space-y-0.5 scrollbar-thin">
-                        {lyrics
-                          .split(/\r?\n/)
-                          .filter(l => l.trim())
-                          .map((line, i) => (
+                      <div className="h-28 overflow-y-auto px-3 py-2 text-[11px] md:text-xs text-gray-400 leading-relaxed space-y-0.5 scrollbar-thin"
+                        ref={(el) => {
+                          if (!el) return;
+                          const lines = el.children;
+                          const activeIdx = Math.min(
+                            Math.floor((progressPct / 100) * lines.length),
+                            lines.length - 1
+                          );
+                          for (let i = 0; i < lines.length; i++) {
+                            if (i === activeIdx) {
+                              lines[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                            }
+                          }
+                        }}
+                      >
+                        {(() => {
+                          const lines = lyrics.split(/\r?\n/).filter(l => l.trim());
+                          const activeIdx = Math.min(
+                            Math.floor((progressPct / 100) * lines.length),
+                            lines.length - 1
+                          );
+                          return lines.map((line, i) => (
                             <div
                               key={i}
-                              className="py-0.5 px-1 rounded transition-colors hover:text-white hover:bg-white/5"
+                              className={`py-0.5 px-1 rounded transition-all duration-200 ${
+                                i === activeIdx
+                                  ? 'text-fuchsia-200 font-semibold bg-fuchsia-500/10 scale-[1.02]'
+                                  : 'text-gray-400 hover:text-gray-200'
+                              }`}
                             >
                               {line}
                             </div>
-                          ))}
+                          ));
+                        })()}
                       </div>
                     </div>
                   ) : (
@@ -387,7 +475,17 @@ export default function PersistentAudioPlayer() {
 
                 <div className="hidden md:flex flex-col gap-3">
                   <div className="flex items-center justify-between text-xs font-bold text-gray-400 px-1">
-                    <span>{L.queue}</span>
+                    <span className="flex items-center gap-2">{L.queue}
+                      {playlist.length > 1 && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); if (confirm(isZh ? '确定清空播放队列？' : 'Clear the play queue?')) clear(); }}
+                          className="text-[10px] text-gray-600 hover:text-red-400 font-normal transition-colors"
+                          title={L.clear_queue}
+                        >
+                          🗑 {L.clear_queue}
+                        </button>
+                      )}
+                    </span>
                     <span className="text-gray-600">{playlist.length} {t('player.suffix_songs')}</span>
                   </div>
                   <div className="h-60 overflow-y-auto rounded-xl bg-black/30 border border-white/5 divide-y divide-white/5 scrollbar-thin">

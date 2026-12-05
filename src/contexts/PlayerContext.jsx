@@ -12,6 +12,7 @@ export function PlayerProvider({ children }) {
   const [volume, setVolume] = useState(0.8);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const audioRef = useRef(null);
 
   useEffect(() => {
@@ -54,6 +55,13 @@ export function PlayerProvider({ children }) {
       audioRef.current.volume = volume;
     }
   }, [volume]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+      audioRef.current.defaultPlaybackRate = playbackRate;
+    }
+  }, [playbackRate]);
 
   const getAudio = useCallback(() => audioRef.current, []);
 
@@ -288,6 +296,8 @@ export function PlayerProvider({ children }) {
     volume,
     shuffle,
     repeat,
+    playbackRate,
+    setPlaybackRate,
     play,
     pause,
     togglePlay,
