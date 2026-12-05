@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
   Shuffle, Repeat, ChevronUp, ChevronDown, Music, X,
-  ListMusic, GripVertical
+  ListMusic, GripVertical, Heart, Download
 } from 'lucide-react';
 import { usePlayer } from '../contexts/PlayerContext.jsx';
 import { useGeneration } from '../stores/generationStore.jsx';
@@ -83,6 +83,23 @@ export default function PersistentAudioPlayer() {
     melo:    { label: 'Melo',   dot: 'bg-emerald-400/80',    text: 'text-emerald-300',    ring: 'ring-emerald-400/30' },
     zmusic:  { label: 'ZMusic', dot: 'bg-fuchsia-400/80',    text: 'text-fuchsia-300',    ring: 'ring-fuchsia-400/30' },
   }[engineRaw] ?? { label: engineRaw, dot: 'bg-gray-400/80', text: 'text-gray-300', ring: 'ring-white/10' };
+
+  // Robust lyrics extractor — tries all known field paths
+  const extractLyrics = (song) => {
+    if (!song) return '';
+    const paths = [
+      song?.lyrics,
+      song?.result?.lyricsText,
+      song?.result?.lyrics,
+      song?.creativeProcess?.snapshot?.lyrics,
+      song?.creativeProcess?.lyricsText,
+      song?.creativeProcess?.lyrics,
+      song?.data?.lyrics,
+      song?.data?.lyricsText,
+    ];
+    return paths.find(p => typeof p === 'string' && p.trim()) || '';
+  };
+  const lyrics = extractLyrics(currentSong);
 
   const toggleMute = () => setVolume(volume > 0 ? 0 : 0.8);
 
@@ -339,16 +356,33 @@ export default function PersistentAudioPlayer() {
                     </button>
                   </div>
 
-                  {currentSong?.lyrics || currentSong?.result?.lyricsText || currentSong?.creativeProcess?.snapshot?.lyrics ? (
-                    <div className="h-24 overflow-y-auto rounded-xl bg-black/40 border border-white/5 p-3 text-[11px] md:text-xs text-gray-400 leading-relaxed space-y-1">
-                      {(currentSong.lyrics || currentSong.result?.lyricsText || currentSong.creativeProcess?.snapshot?.lyrics)
-                        .split(/\r?\n/)
-                        .filter(l => l.trim())
-                        .map((line, i) => (
-                          <div key={i} className="py-0.5 hover:text-gray-200">{line}</div>
-                        ))}
+                  {lyrics ? (
+                    <div className="rounded-xl bg-black/40 border border-white/5 overflow-hidden">
+                      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-white/5 bg-gradient-to-r from-fuchsia-500/10 to-violet-500/5">
+                        <Music className="w-3 h-3 text-fuchsia-400" />
+                        <span className="text-[10px] font-bold text-fuchsia-300 uppercase tracking-wider">
+                          {isZh ? '歌词' : 'Lyrics'}
+                        </span>
+                      </div>
+                      <div className="h-24 overflow-y-auto px-3 py-2 text-[11px] md:text-xs text-gray-300 leading-relaxed space-y-0.5 scrollbar-thin">
+                        {lyrics
+                          .split(/\r?\n/)
+                          .filter(l => l.trim())
+                          .map((line, i) => (
+                            <div
+                              key={i}
+                              className="py-0.5 px-1 rounded transition-colors hover:text-white hover:bg-white/5"
+                            >
+                              {line}
+                            </div>
+                          ))}
+                      </div>
                     </div>
-                  ) : null}
+                  ) : (
+                    <div className="rounded-xl bg-black/20 border border-dashed border-white/10 p-4 text-center text-[11px] text-gray-500">
+                      {isZh ? '（这首歌暂时没有歌词）' : '（No lyrics available for this song）'}
+                    </div>
+                  )}
                 </div>
 
                 <div className="hidden md:flex flex-col gap-3">
@@ -356,7 +390,7 @@ export default function PersistentAudioPlayer() {
                     <span>{L.queue}</span>
                     <span className="text-gray-600">{playlist.length} {t('player.suffix_songs')}</span>
                   </div>
-                  <div className="h-52 overflow-y-auto rounded-xl bg-black/30 border border-white/5 divide-y divide-white/5">
+                  <div className="h-60 overflow-y-auto rounded-xl bg-black/30 border border-white/5 divide-y divide-white/5 scrollbar-thin">
                     {playlist.length === 0 && (
                       <div className="p-4 text-center text-[11px] text-gray-500">{L.no_song_loaded}</div>
                     )}
@@ -364,26 +398,54 @@ export default function PersistentAudioPlayer() {
                       const songTitle = s.title || s.creativeProcess?.snapshot?.title || t('player.untitled_short');
                       const e = (s.engine || s.creativeProcess?.engine || '').toString().slice(0, 6);
                       const active = idx === currentIndex;
+                      const songUrl = s.audioUrl || s.audio_url || s.result?.audioUrl;
+                      const songLyrics = extractLyrics(s);
                       return (
                         <div
                           key={s.id || idx}
-                          className={`flex items-center gap-2 p-2 cursor-pointer transition-colors ${active ? 'bg-fuchsia-500/10' : 'hover:bg-white/5'}`}
+                          className={`group flex items-center gap-2 p-2 cursor-pointer transition-all ${active ? 'bg-gradient-to-r from-fuchsia-500/15 to-violet-500/10' : 'hover:bg-white/5'}`}
                           onClick={() => play(s)}
                         >
-                          <GripVertical className="w-3 h-3 text-gray-600 flex-shrink-0" />
+                          {active && isPlaying ? (
+                            <div className="flex items-end gap-0.5 h-4 w-3 flex-shrink-0">
+                              <div className="w-0.5 bg-fuchsia-400 rounded-full animate-[equalizer_0.6s_ease-in-out_infinite]" style={{ height: '40%', animationDelay: '0ms' }} />
+                              <div className="w-0.5 bg-pink-400 rounded-full animate-[equalizer_0.6s_ease-in-out_infinite]" style={{ height: '100%', animationDelay: '150ms' }} />
+                              <div className="w-0.5 bg-violet-400 rounded-full animate-[equalizer_0.6s_ease-in-out_infinite]" style={{ height: '65%', animationDelay: '300ms' }} />
+                            </div>
+                          ) : (
+                            <GripVertical className="w-3 h-3 text-gray-600 flex-shrink-0 group-hover:text-gray-400" />
+                          )}
                           <div className="flex-1 min-w-0">
-                            <div className={`text-[11px] font-medium truncate ${active ? 'text-fuchsia-300' : 'text-gray-300'}`}>
+                            <div className={`text-[11px] font-medium truncate ${active ? 'text-fuchsia-300 font-semibold' : 'text-gray-300'}`}>
                               {songTitle}
                             </div>
-                            <div className="text-[9px] text-gray-500 truncate">{e}</div>
-                          </div>
-                          {active && isPlaying && (
-                            <div className="flex gap-0.5">
-                              <div className="w-0.5 h-3 bg-fuchsia-400 animate-pulse" style={{ animationDelay: '0ms' }} />
-                              <div className="w-0.5 h-3 bg-pink-400 animate-pulse" style={{ animationDelay: '120ms' }} />
-                              <div className="w-0.5 h-3 bg-violet-400 animate-pulse" style={{ animationDelay: '240ms' }} />
+                            <div className="text-[9px] text-gray-500 truncate flex items-center gap-1">
+                              <span>{e}</span>
+                              {songLyrics && <span className="text-fuchsia-500/60">♪</span>}
                             </div>
-                          )}
+                          </div>
+                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              className="p-1 rounded hover:bg-white/10 text-gray-500 hover:text-pink-400 transition-colors"
+                              title={isZh ? '收藏' : 'Like'}
+                              onClick={() => {}}
+                            >
+                              <Heart className="w-3 h-3" />
+                            </button>
+                            {songUrl && (
+                              <a
+                                href={songUrl}
+                                download
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1 rounded hover:bg-white/10 text-gray-500 hover:text-fuchsia-400 transition-colors"
+                                title={isZh ? '下载' : 'Download'}
+                                onClick={(e) => { e.stopPropagation(); }}
+                              >
+                                <Download className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
