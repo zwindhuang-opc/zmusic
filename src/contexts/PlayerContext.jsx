@@ -30,13 +30,12 @@ export function PlayerProvider({ children }) {
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const source = ctx.createMediaElementSource(audioRef.current);
-      const filters = {
-        bass:    ctx.createBiquadFilter(); filters.bass.type = 'lowshelf';  filters.bass.frequency.value = 80,   filters.bass.gain.value = 0,
-        lowMid:  ctx.createBiquadFilter(); filters.lowMid.type = 'peaking';  filters.lowMid.frequency.value = 250; filters.lowMid.Q.value = 0.7; filters.lowMid.gain.value = 0,
-        mid:     ctx.createBiquadFilter(); filters.mid.type = 'peaking';     filters.mid.frequency.value = 1000;  filters.mid.Q.value = 0.7; filters.mid.gain.value = 0,
-        highMid: ctx.createBiquadFilter(); filters.highMid.type = 'peaking'; filters.highMid.frequency.value = 4000; filters.highMid.Q.value = 0.7; filters.highMid.gain.value = 0,
-        treble:  ctx.createBiquadFilter(); filters.treble.type = 'highshelf'; filters.treble.frequency.value = 12000; filters.treble.gain.value = 0,
-      };
+      const bass   = ctx.createBiquadFilter(); bass.type = 'lowshelf';   bass.frequency.value = 80;
+      const lowMid = ctx.createBiquadFilter(); lowMid.type = 'peaking'; lowMid.frequency.value = 250; lowMid.Q.value = 0.7;
+      const mid    = ctx.createBiquadFilter(); mid.type = 'peaking';    mid.frequency.value = 1000;  mid.Q.value = 0.7;
+      const highMid = ctx.createBiquadFilter(); highMid.type = 'peaking'; highMid.frequency.value = 4000; highMid.Q.value = 0.7;
+      const treble = ctx.createBiquadFilter(); treble.type = 'highshelf'; treble.frequency.value = 12000;
+      const filters = { bass, lowMid, mid, highMid, treble };
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 128;
       analyser.smoothingTimeConstant = 0.75;
