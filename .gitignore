@@ -75,7 +75,7 @@ release/
 *.AppImage
 
 # Screenshots (large PNG files, track separately if needed)
-screenshots/
+# screenshots/
 
 # Local Netlify folder
 .netlify
