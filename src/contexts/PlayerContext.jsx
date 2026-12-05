@@ -12,7 +12,87 @@ export function PlayerProvider({ children }) {
   const [volume, setVolume] = useState(0.8);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [eqEnabled, setEqEnabled] = useState(false);
+  const [eqGains, setEqGains] = useState({ bass: 0, lowMid: 0, mid: 0, highMid: 0, treble: 0 });
+  const [vuLevel, setVuLevel] = useState(0);
   const audioRef = useRef(null);
+  const analyserRef = useRef(null);
+  const filtersRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const sourceRef = useRef(null);
+
+  // Web Audio API pipeline (5-band EQ + analyser)
+  useEffect(() => {
+    if (!audioRef.current || typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaElementSource(audioRef.current);
+      const filters = {
+        bass:    ctx.createBiquadFilter(); filters.bass.type = 'lowshelf';  filters.bass.frequency.value = 80,   filters.bass.gain.value = 0,
+        lowMid:  ctx.createBiquadFilter(); filters.lowMid.type = 'peaking';  filters.lowMid.frequency.value = 250; filters.lowMid.Q.value = 0.7; filters.lowMid.gain.value = 0,
+        mid:     ctx.createBiquadFilter(); filters.mid.type = 'peaking';     filters.mid.frequency.value = 1000;  filters.mid.Q.value = 0.7; filters.mid.gain.value = 0,
+        highMid: ctx.createBiquadFilter(); filters.highMid.type = 'peaking'; filters.highMid.frequency.value = 4000; filters.highMid.Q.value = 0.7; filters.highMid.gain.value = 0,
+        treble:  ctx.createBiquadFilter(); filters.treble.type = 'highshelf'; filters.treble.frequency.value = 12000; filters.treble.gain.value = 0,
+      };
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.75;
+      source.connect(filters.bass);
+      filters.bass.connect(filters.lowMid);
+      filters.lowMid.connect(filters.mid);
+      filters.mid.connect(filters.highMid);
+      filters.highMid.connect(filters.treble);
+      filters.treble.connect(analyser);
+      analyser.connect(ctx.destination);
+      audioCtxRef.current = ctx;
+      analyserRef.current = analyser;
+      sourceRef.current = source;
+      filtersRef.current = filters;
+    } catch (e) { /* CORS or already-connected */ }
+  }, []);
+
+  // Sync playbackRate to audio element
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+      audioRef.current.defaultPlaybackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  // Sync EQ gains to BiquadFilter nodes
+  useEffect(() => {
+    if (!filtersRef.current || !eqEnabled) return;
+    const f = filtersRef.current;
+    f.bass.gain.value    = eqGains.bass;
+    f.lowMid.gain.value  = eqGains.lowMid;
+    f.mid.gain.value     = eqGains.mid;
+    f.highMid.gain.value = eqGains.highMid;
+    f.treble.gain.value  = eqGains.treble;
+  }, [eqGains, eqEnabled]);
+
+  // VU meter — real-time RMS level
+  useEffect(() => {
+    if (!analyserRef.current) return;
+    const analyser = analyserRef.current;
+    const data = new Uint8Array(analyser.fftSize);
+    let raf;
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / data.length);
+      setVuLevel(Math.min(100, rms * 250));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   useEffect(() => {
     if (!audioRef.current) {
@@ -288,6 +368,15 @@ export function PlayerProvider({ children }) {
     volume,
     shuffle,
     repeat,
+    playbackRate,
+    setPlaybackRate,
+    eqEnabled,
+    setEqEnabled,
+    eqGains,
+    setEqGains,
+    vuLevel,
+    analyserRef,
+    filtersRef,
     play,
     pause,
     togglePlay,
