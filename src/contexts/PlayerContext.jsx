@@ -14,6 +14,28 @@ export function PlayerProvider({ children }) {
   const [repeat, setRepeat] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const audioRef = useRef(null);
+  const analyserRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const sourceRef = useRef(null);
+
+  // Initialize Web Audio API pipeline (once)
+  useEffect(() => {
+    if (!audioRef.current || typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaElementSource(audioRef.current);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.75;
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+      audioCtxRef.current = ctx;
+      analyserRef.current = analyser;
+      sourceRef.current = source;
+    } catch (e) { /* CORS or already-connected — skip */ }
+  }, []);
 
   useEffect(() => {
     if (!audioRef.current) {
@@ -298,6 +320,7 @@ export function PlayerProvider({ children }) {
     repeat,
     playbackRate,
     setPlaybackRate,
+    analyserRef,
     play,
     pause,
     togglePlay,

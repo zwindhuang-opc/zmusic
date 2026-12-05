@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
   Shuffle, Repeat, ChevronUp, ChevronDown, Music, X,
@@ -18,7 +18,7 @@ function formatTime(sec) {
 export default function PersistentAudioPlayer() {
   const {
     currentSong, currentIndex, playlist, isPlaying, currentTime, duration, volume,
-    shuffle, repeat, playbackRate, setPlaybackRate,
+    shuffle, repeat, playbackRate, setPlaybackRate, analyserRef,
     play, pause, togglePlay, seek, enqueue, playNext, playPrev, clear,
     toggleShuffle, toggleRepeat, setVolume, removeFromQueue,
   } = usePlayer();
@@ -29,9 +29,13 @@ export default function PersistentAudioPlayer() {
   const [expanded, setExpanded] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [visualHeights, setVisualHeights] = useState(() =>
-    Array.from({ length: 24 }, () => 20 + Math.random() * 80)
+    Array.from({ length: 32 }, () => 10 + Math.random() * 90)
   );
   const [mounted, setMounted] = useState(false);
+  const [toast, setToast] = useState(null); // {msg, icon, id}
+  const toastTimerRef = useRef(null);
+  const rafRef = useRef(null);
+  const lastSongIdRef = useRef(null);
 
   // Restore volume from localStorage on mount
   useEffect(() => {
@@ -57,14 +61,84 @@ export default function PersistentAudioPlayer() {
     }
   }, [volume, playbackRate, mounted]);
 
-  // Animated visualizer — pulse bar heights while playing
+  // Toast helper
+  const showToast = useCallback((msg, icon = '🎵') => {
+    const id = Date.now();
+    setToast({ msg, icon, id });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 1800);
+  }, []);
+
+  // Show toast when song changes
   useEffect(() => {
-    if (!mounted || !isPlaying) return;
-    const interval = setInterval(() => {
-      setVisualHeights(Array.from({ length: 24 }, () => 25 + Math.random() * 75));
-    }, 140);
-    return () => clearInterval(interval);
-  }, [isPlaying, mounted]);
+    const songId = currentSong?.id || currentSong?.title;
+    if (songId && songId !== lastSongIdRef.current) {
+      lastSongIdRef.current = songId;
+      showToast(isZh ? `♪ 正在播放 · ${title || '未命名'}` : `♪ Playing · ${title || 'Untitled'}`);
+    }
+  }, [currentSong, currentIndex]);
+
+  // Keyboard shortcuts: Space, ← →, ↑ ↓, M
+  useEffect(() => {
+    if (!mounted) return;
+    const handler = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      switch (e.code) {
+        case 'Space':
+          e.preventDefault(); togglePlay(); break;
+        case 'ArrowLeft':
+          e.preventDefault(); seek(Math.max(0, currentTime - 5)); showToast(isZh ? '⏪ 后退 5s' : '⏪ -5s'); break;
+        case 'ArrowRight':
+          e.preventDefault(); seek(Math.min(duration || 0, currentTime + 5)); showToast(isZh ? '⏩ 前进 5s' : '⏩ +5s'); break;
+        case 'ArrowUp':
+          e.preventDefault(); setVolume(Math.min(1, volume + 0.05)); break;
+        case 'ArrowDown':
+          e.preventDefault(); setVolume(Math.max(0, volume - 0.05)); break;
+        case 'KeyM':
+          e.preventDefault(); setVolume(volume > 0 ? 0 : 0.8); showToast(volume > 0 ? '🔇 静音' : '🔊 取消静音'); break;
+        case 'KeyN':
+          e.preventDefault(); playNext(); break;
+        case 'KeyP':
+          e.preventDefault(); playPrev(); break;
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [mounted, togglePlay, seek, currentTime, duration, setVolume, volume, playNext, playPrev, showToast]);
+
+  // Real FFT spectrum — uses Web Audio API AnalyserNode
+  useEffect(() => {
+    if (!mounted) return;
+    // Fallback fake bars (no analyser available)
+    if (!analyserRef?.current) {
+      if (isPlaying) {
+        const interval = setInterval(() => {
+          setVisualHeights(Array.from({ length: 32 }, () => 15 + Math.random() * 85));
+        }, 120);
+        return () => clearInterval(interval);
+      }
+      return;
+    }
+    const analyser = analyserRef.current;
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const FFT_BARS = 32;
+    const step = Math.floor(data.length / FFT_BARS);
+
+    const tick = () => {
+      analyser.getByteFrequencyData(data);
+      const next = [];
+      for (let i = 0; i < FFT_BARS; i++) {
+        let sum = 0;
+        for (let j = 0; j < step; j++) sum += data[i * step + j];
+        const avg = sum / step;
+        next.push(Math.min(100, (avg / 255) * 100 * (isPlaying ? 1 : 0.25)));
+      }
+      setVisualHeights(next);
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, [mounted, isPlaying, analyserRef]);
 
   const songsWithAudio = useMemo(() => {
     if (!mounted) return [];
@@ -161,6 +235,17 @@ export default function PersistentAudioPlayer() {
 
   return (
     <>
+      {/* Floating toast — keyboard & song-change notifications */}
+      {toast && (
+        <div
+          key={toast.id}
+          className="fixed bottom-20 md:bottom-24 left-1/2 -translate-x-1/2 z-[99999] px-4 py-2 rounded-full bg-black/80 backdrop-blur-xl border border-white/10 shadow-2xl text-xs md:text-sm text-white flex items-center gap-2 animate-fade-in"
+        >
+          <span className="text-base">{toast.icon}</span>
+          <span className="font-medium">{toast.msg}</span>
+        </div>
+      )}
+
       <div
         className="fixed bottom-0 left-0 right-0 z-[9998] bg-black/50 backdrop-blur-xl border-t border-white/10 overflow-hidden"
       style={{ boxShadow: '0 -4px 30px rgba(236,72,153,0.15)' }}
@@ -372,29 +457,51 @@ export default function PersistentAudioPlayer() {
                 </div>
 
                 <div className="space-y-3">
-                  <div className="flex items-end justify-center h-16 gap-1 px-2 py-3 rounded-xl bg-black/30 border border-white/5 overflow-hidden">
-                    {visualHeights.map((h, i) => (
-                      <div
-                        key={i}
-                        className={`w-1.5 rounded-t-sm bg-gradient-to-t from-fuchsia-600 via-pink-500 to-violet-400 ${isPlaying ? '' : 'opacity-40'}`}
-                        style={{
-                          height: `${isPlaying ? h : h * 0.35}%`,
-                          transition: 'height 0.12s ease-out',
-                        }}
-                      />
-                    ))}
+                  {/* Real FFT visualizer — 32 frequency bands, color-graded */}
+                  <div
+                    className="flex items-end justify-center h-20 gap-[3px] px-2 py-3 rounded-xl bg-black/30 border border-white/5 overflow-hidden cursor-pointer"
+                    title={isZh ? '拖动或点击进度条跳转' : 'Click progress to seek'}
+                  >
+                    {visualHeights.map((h, i) => {
+                      const freqRatio = i / visualHeights.length;
+                      // Low freq → fuchsia, Mid → pink, High → cyan/violet
+                      const hue = 280 - freqRatio * 120; // 280 fuchsia → 160 cyan
+                      return (
+                        <div
+                          key={i}
+                          className="w-1 rounded-t-sm transition-[height] duration-75 ease-out"
+                          style={{
+                            height: `${isPlaying ? h : h * 0.35}%`,
+                            background: `linear-gradient(to top, hsl(${hue}, 85%, 45%), hsl(${hue + 10}, 90%, 65%))`,
+                            opacity: isPlaying ? 1 : 0.4,
+                            boxShadow: isPlaying ? `0 0 4px hsla(${hue}, 90%, 60%, 0.6)` : 'none',
+                          }}
+                        />
+                      );
+                    })}
                   </div>
 
+                  {/* Click-to-seek progress bar */}
                   <div className="space-y-1">
-                    <input
-                      type="range"
-                      min={0}
-                      max={duration || 0}
-                      step={0.1}
-                      value={currentTime}
-                      onChange={(e) => seek(Number(e.target.value))}
-                      className="w-full accent-fuchsia-500"
-                    />
+                    <div
+                      className="group w-full h-4 flex items-center cursor-pointer"
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const pct = (e.clientX - rect.left) / rect.width;
+                        seek(Math.max(0, Math.min(duration || 0, pct * (duration || 0))));
+                      }}
+                    >
+                      <div className="relative w-full h-1.5 rounded-full bg-white/5 overflow-hidden group-hover:h-2 transition-all">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-gradient-to-r from-fuchsia-500 via-pink-500 to-violet-500 transition-all duration-150"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                        <div
+                          className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                          style={{ left: `calc(${progressPct}% - 6px)` }}
+                        />
+                      </div>
+                    </div>
                     <div className="flex justify-between text-[11px] text-gray-500 tabular-nums px-0.5">
                       <span>{formatTime(currentTime)}</span>
                       <span>{formatTime(duration)}</span>
